@@ -1,9 +1,7 @@
 // Pure helpers for the band: no `$`, so the tests call them directly.
 
-import { duration, elapsed, fmtTokens, parseCsv } from './board'
+import { parseCsv } from './board'
 import type { Band, Tokens } from './types'
-
-export { duration, elapsed, fmtTokens }
 
 // Same skip rules as ponytail-map.js: tests, vendored and generated code are not "reuse".
 const SKIP_DIR = /(^|\/)(node_modules|\.git|dist|build|out|vendor|venv|\.venv|__pycache__|coverage|\.next|target|migrations|fixtures|tests?|__tests__|spec)(\/|$)/
@@ -84,6 +82,9 @@ export function inProject(file: string, root: string): boolean {
 }
 
 const TEST_CMD = /\b(npm (run )?test|pnpm (run )?test|yarn test|bun test|npx (jest|vitest)|jest|vitest|pytest|python3? -m pytest|go test|cargo test|mvn test|gradle test|rspec|phpunit|dotnet test|node --test|deno test|make test)\b/
+
+// A call of the name, not of a longer name that ends in it.
+export const callOf = (name: string) => new RegExp(`(?<![\\w$])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`)
 
 export const isTestCommand = (command: string) => TEST_CMD.test(command)
 
@@ -258,28 +259,6 @@ export function snapshot(b: Band, startedAt: number): Snapshot {
     callersOpen: b.openCallers.length,
     tests: testsLabel(b.tests),
   }
-}
-
-const per = (total: number, n: number) => (n > 0 ? total / n : 0)
-
-export function markdown(s: Snapshot): string {
-  const t = s.tokens
-  const rows = [
-    ['Project', s.project],
-    ['Started', s.started],
-    ['Model', s.model || '–'],
-    ['Cost', `$${s.cost.toFixed(2)}${s.lastTurn === null ? '' : ` · last turn $${s.lastTurn.toFixed(2)}`} · ⌀ $${per(s.cost, s.turns).toFixed(2)} / turn`],
-    ['Turns', `${s.turns}`],
-    ['Agent time', `${elapsed(s.agentMs)} · ⌀ ${elapsed(per(s.agentMs, s.turns))} / turn`],
-    ['Tokens', `${fmtTokens(totalTokens(t))} (input ${fmtTokens(t.input)}, output ${fmtTokens(t.output)}, cache read ${fmtTokens(t.cacheRead)}, cache write ${fmtTokens(t.cacheWrite)})`],
-    ['Reuse', `${s.reuse === null ? '–' : `${s.reuse}%`} (${s.reused} used, ${s.created} new)`],
-    ['Callers open', `${s.callersOpen}`],
-    ['Tests', s.tests],
-    ['ponytail level', s.level],
-    ['Session', `\`${s.session}\``],
-  ]
-  const cell = (v: string) => v.replace(/\|/g, '\\|')
-  return [`## ${cell(s.name || 'Untitled session')}`, '', '| | |', '|---|---|', ...rows.map(([k, v]) => `| ${k} | ${cell(v ?? '')} |`)].join('\n')
 }
 
 export const CSV_HEADER = 'key,started,project,name,cost_usd,turns,agent_minutes,tokens_total,tokens_output,reuse_pct,reused,new,callers_open,tests,level,model'
