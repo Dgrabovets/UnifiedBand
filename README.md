@@ -14,7 +14,7 @@
   <img alt="Data stays local" src="https://img.shields.io/badge/data-stays%20local-4a5260">
 </p>
 
-https://github.com/user-attachments/assets/c0e00c6c-d970-44a4-9bf1-ab6f844daaa5
+https://github.com/user-attachments/assets/40551ca7-c7c2-45c9-89ec-5814b86ea253
 
 <p align="center"><sub>A one minute tour, recorded from the real Board with invented demo data. <a href="docs/demo.mp4">Open the full quality video</a>.</sub></p>
 
