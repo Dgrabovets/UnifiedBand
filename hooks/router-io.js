@@ -7,7 +7,8 @@
 //
 // Where things live (all under the Claude config dir, ~/.claude by default):
 //   cache/router/audit.jsonl        the audit log the Board reads (CC_ROUTER_CACHE_DIR moves the folder)
-//   cache/router/sessions/<id>.json per-session turn counter and the model the session started on
+//   cache/router/sessions/<id>.json per-session turn counter, the model the session started on and the live
+//                                   model the band's module notes on each prompt
 //   cache/router/agent-marks/       start times of Agent calls
 //   router.json                     global rules (CC_ROUTER_GLOBAL_CONFIG moves the file)
 
@@ -45,17 +46,30 @@ const now = () => new Date().toISOString().replace(/Z$/, '000+00:00');
 const sha = text => crypto.createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 12);
 const newId = () => crypto.randomBytes(5).toString('hex');
 
+// The settings files that apply to a project, the narrowest first.
+const settingsFiles = project => [
+  path.join(project, '.claude', 'settings.local.json'),
+  path.join(project, '.claude', 'settings.json'),
+  path.join(getClaudeDir(), 'settings.json'),
+];
+
+// The model a new session starts on, as far as the machine says it: the environment, then the narrowest settings file.
+// shortcut: a model picked in the app for one session is not seen here; without the module's note the transcript names it from the second prompt on.
+function configuredModel(cwd) {
+  if (process.env.ANTHROPIC_MODEL) return process.env.ANTHROPIC_MODEL;
+  for (const file of settingsFiles(process.env.CLAUDE_PROJECT_DIR || cwd || process.cwd())) {
+    const { model } = readJson(file);
+    if (typeof model === 'string' && model) return model;
+  }
+  return null;
+}
+
 // Both routers enabled would run every hook twice. When the original plugin is enabled, this one steps back and
 // leaves everything to it. Claude Code lets the narrower settings win (local over project over user), so the
 // first of those files that names the original decides: it can be switched off for one project.
 // shortcut: only the project root (CLAUDE_PROJECT_DIR or the hook's cwd) is checked, not parent folders or managed settings.
 function originalEnabled() {
-  const project = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  const files = [
-    path.join(project, '.claude', 'settings.local.json'),
-    path.join(project, '.claude', 'settings.json'),
-    path.join(getClaudeDir(), 'settings.json'),
-  ];
+  const files = settingsFiles(process.env.CLAUDE_PROJECT_DIR || process.cwd());
   for (const file of files) {
     let named = [];
     try {
@@ -228,6 +242,7 @@ module.exports = {
   auditLog,
   budgetGate,
   cacheDir,
+  configuredModel,
   disabled,
   expandUser,
   findProjectConfig,

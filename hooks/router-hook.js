@@ -15,6 +15,8 @@ const path = require('path');
 const io = require('./router-io');
 
 const EVENTS = { prompt, 'pre-agent': preAgent, 'post-agent': postAgent, subagent, reconcile };
+// How long the module's note of the live model counts: it is written moments before the prompt hook reads it.
+const LIVE_FRESH_MS = 60000;
 
 function loadCore() {
   return Promise.all([import('./router-core.mjs'), import('./router-audit.mjs')]).then(([core, audit]) => ({ core, audit }));
@@ -65,9 +67,18 @@ async function prompt(payload) {
   if (config.disabled === true) return;
 
   const sessionId = payload.session_id ?? null;
-  const startedOn = sessionId ? io.sessionRead(String(sessionId)).model : null;
-  const [parent, ctxTokens] = readParent(core, payload.transcript_path, Object.hasOwn(core.TIER_RANK, startedOn) ? startedOn : core.DEFAULT_PARENT_MODEL);
+  const state = sessionId ? io.sessionRead(String(sessionId)) : {};
+  // The band's module notes the live model just before this hook runs. An old note must not outrank the transcript.
+  const live = Date.now() - state.live?.at < LIVE_FRESH_MS ? core.modelTier(state.live.model) : undefined;
+  // The first prompt has no reply to read the model from: the session's start, then the configured model, stand in.
+  const known = Object.hasOwn(core.TIER_RANK, state.model) ? state.model : core.modelTier(io.configuredModel(payload.cwd)) ?? null;
+  const [replied, ctxTokens] = readParent(core, payload.transcript_path, known);
+  const read = live ?? replied;
   const turns = sessionId ? io.sessionBump(String(sessionId)) : 0;
+  // An order built on a guessed model can send the work to the model the session is already on, so there is none.
+  // A #model= tag names the target itself, and is still obeyed.
+  if (!read && !core.hasOverride(text)) return;
+  const parent = read || core.DEFAULT_PARENT_MODEL;
   const input = {
     prompt: text,
     sessionId,

@@ -255,7 +255,8 @@ export function applyProjectRules(prompt, cfg) {
     return {
       tier: 'project_rule',
       model,
-      effort: 'effort' in rule ? rule.effort : tierEffort(model),
+      // The effort reaches the model's context, and the file belongs to the project: only a known level passes.
+      effort: [...EFFORT_LEVELS, 'max'].includes(rule.effort) ? rule.effort : tierEffort(model),
       confidence: Number.isNaN(confidence) ? 0.95 : confidence,
       source: 'project_config',
       reasoning: 'reason' in rule ? rule.reason : `project rule matched: ${rule.match}`,

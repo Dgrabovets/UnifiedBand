@@ -19,7 +19,7 @@ const check = (name, ok, detail = '') => {
 function run(ev, input, env = {}, cwd = work) {
   const cache = env.CC_ROUTER_CACHE_DIR
   const t0 = Date.now()
-  const r = spawnSync(cmd(ev), { shell: true, input: Buffer.isBuffer(input) ? input : Buffer.from(input, 'utf8'), cwd, timeout: 20000, env: { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_CONFIG_DIR: join(work, 'cfg'), ...env } })
+  const r = spawnSync(cmd(ev), { shell: true, input: Buffer.isBuffer(input) ? input : Buffer.from(input, 'utf8'), cwd, timeout: 20000, env: { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_CONFIG_DIR: join(work, 'cfg'), ANTHROPIC_MODEL: 'claude-opus-5-5', ...env } })
   return { status: r.status, out: r.stdout.toString('utf8'), err: r.stderr.toString('utf8'), ms: Date.now() - t0, cache }
 }
 const payload = (o = {}) => JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 's1', cwd: work, permission_mode: 'default', ...o })
@@ -75,7 +75,7 @@ const lines = file => (existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\
   const cache = join(work, 'c4')
   const N = 24
   await Promise.all(Array.from({ length: N }, (_, i) => new Promise(res => {
-    const p = spawn(cmd('prompt'), { shell: true, cwd: work, env: { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_CONFIG_DIR: join(work, 'cfg'), CC_ROUTER_CACHE_DIR: cache } })
+    const p = spawn(cmd('prompt'), { shell: true, cwd: work, env: { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_CONFIG_DIR: join(work, 'cfg'), CC_ROUTER_CACHE_DIR: cache, ANTHROPIC_MODEL: 'claude-opus-5-5' } })
     p.stdin.end(payload({ prompt: `implement feature number ${i} across the whole codebase with tests`, session_id: 'p' + i }))
     p.on('close', res)
   })))
@@ -133,6 +133,39 @@ const lines = file => (existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\
   check('a continued worker gets a new row with its larger totals', rows().length === 2 && rows()[1].usage.tokens_out === 15)
   stop()
   check('a stop with nothing new adds no row', rows().length === 2)
+}
+
+// The first prompt of a session: an order needs a model the machine can name.
+{
+  const cache = join(work, 'c8')
+  const cfg = join(work, 'cfg8')
+  const proj = join(work, 'proj8')
+  mkdirSync(cfg, { recursive: true })
+  mkdirSync(proj, { recursive: true })
+  const env = { CC_ROUTER_CACHE_DIR: cache, CLAUDE_CONFIG_DIR: cfg, ANTHROPIC_MODEL: '', CLAUDE_PROJECT_DIR: proj }
+  const ask = (session_id, prompt, extra = {}) => run('prompt', payload({ prompt, session_id, cwd: proj, ...extra }), env, proj)
+  const light = 'fix the typo in the README title'
+  const logged = id => lines(join(cache, 'audit.jsonl')).map(l => JSON.parse(l)).find(r => r.session_id === id)
+  const unknown = ask('g1', light)
+  check('unknown session model: no order and no row', unknown.status === 0 && unknown.out === '' && !logged('g1'))
+  check('unknown session model: #model= is still obeyed', ask('g2', `#model=haiku ${light}`).out.includes('router-haiku'))
+  writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ model: 'sonnet' }))
+  const set = ask('g3', light)
+  check('configured sonnet: no order for the model already in use', set.out === '' && logged('g3')?.decision.parent === 'sonnet')
+  writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ model: 'opus' }))
+  check('configured opus: a light task is ordered down', ask('g4', light).out.includes('router-sonnet'))
+  const transcript = join(work, 'g5.jsonl')
+  writeFileSync(transcript, JSON.stringify({ type: 'assistant', message: { id: 'm', model: 'claude-sonnet-5-5', usage: { input_tokens: 1 } } }) + '\n')
+  check('the transcript wins over the settings', ask('g5', light, { transcript_path: transcript }).out === '' && logged('g5')?.decision.parent === 'sonnet')
+  // The module's note of the live model: here the settings and the last reply both say Opus.
+  const opusReply = join(work, 'g6.jsonl')
+  writeFileSync(opusReply, JSON.stringify({ type: 'assistant', message: { id: 'm', model: 'claude-opus-5-5', usage: { input_tokens: 1 } } }) + '\n')
+  mkdirSync(join(cache, 'sessions'), { recursive: true })
+  const note = (id, at) => writeFileSync(join(cache, 'sessions', `${id}.json`), JSON.stringify({ live: { model: 'claude-sonnet-5-5', at } }))
+  note('g6', Date.now())
+  check('the live model wins: no order for the model just picked', ask('g6', light, { transcript_path: opusReply }).out === '' && logged('g6')?.decision.parent === 'sonnet')
+  note('g7', Date.now() - 3600000)
+  check('an old note of the live model is ignored', ask('g7', light, { transcript_path: opusReply }).out.includes('router-sonnet'))
 }
 
 // 6. Latency of one hook, cold, as Claude Code pays it on every prompt.
