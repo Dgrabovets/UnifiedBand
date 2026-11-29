@@ -52,6 +52,7 @@ body{background:#fff}footer{display:none}
 .grp{display:inline-flex;border:1px solid var(--line2);border-radius:11px;overflow:hidden;background:var(--track)}
 .grp button{border:0;border-left:1px solid var(--line);background:transparent;color:var(--text);font:inherit;font-size:13px;padding:8px 14px;cursor:pointer;white-space:nowrap}.grp button:first-child{border-left:0}.grp button:hover{background:var(--segOn)}
 .actions{flex-wrap:wrap;justify-content:flex-end}
+.snum,.hide-titles .stitle{display:none}.hide-titles .snum{display:inline}
 .panel{border:1px solid var(--line);border-radius:18px;padding:16px 18px;min-width:0}.sec-body>.panel+.panel{margin-top:12px}
 .panel-t{font-weight:600;font-size:14px}.panel-s{font-size:12px;color:var(--faint);margin:2px 0 12px}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
@@ -101,10 +102,12 @@ body{background:#fff}footer{display:none}
 export const SECTIONS_JS = `
 var EV = D.events || [], AUD = D.audit || [], WK = D.workers || [], CFG = D.config || {}
 var C = { blue: '#6cb4f0', purple: '#b07cf0', green: '#4fc88e', amber: '#f0a050', red: '#e0605a', pink: '#e0709a', teal: '#3cc4b0', yellow: '#f0c85a' }
-var NL = String.fromCharCode(10), NBSP = String.fromCharCode(160), EXPORTS = {}, uid = 0, sessionProject = {}
+var NL = String.fromCharCode(10), NBSP = String.fromCharCode(160), EXPORTS = {}, TITLED = {}, uid = 0, sessionProject = {}
 var CATS = [['Large', C.red], ['Medium', C.amber], ['Small', C.green], ['Chat', C.blue]]
 EV.forEach(function (e) { sessionProject[e.session] = e.project })
 function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : s }
+// Old ledger rows and imported sessions may carry no model: that is said as it is, not as a model called Unknown.
+function modelLabel(m) { return m === 'unknown' ? 'Not recorded' : cap(m) }
 function sinceMs() { return state.period ? now - state.period * DAY : 0 }
 function scopeEv() { return EV.filter(function (e) { return e.ts >= sinceMs() && (!state.project || e.project === state.project) }) }
 function scopeAud() { return AUD.filter(function (r) { return r.ts >= sinceMs() && (!state.project || sessionProject[r.session] === state.project) }) }
@@ -143,7 +146,7 @@ function hbar(label, value, max, color, text) {
 }
 function tag(text, kind) { return h('span', 'tag' + (kind ? ' ' + kind : ''), text) }
 function emptyBody(id, title, text) {
-  var b = byId('b-' + id); b.textContent = ''; b.append(h('div', 'empty-sec', text)); EXPORTS[id] = { title: title, headers: ['Metric', 'Value'], rows: [] }; return b
+  var b = byId('b-' + id); b.textContent = ''; b.append(h('div', 'empty-sec', text)); EXPORTS[id] = { title: title, headers: ['Metric', 'Value'], rows: [] }; delete TITLED[id]; return b
 }
 // Soft lines: monotone curves, round caps, an optional fade under the line and an optional dashed continuation.
 function lines(series, o) {
@@ -180,7 +183,10 @@ function columns(vals, o) {
   })
   return box
 }
-function setExport(id, title, headers, rows) { EXPORTS[id] = { title: title, headers: headers, rows: rows } }
+// titled: the same rows with session titles. A title is the first line of a prompt, so it is kept apart.
+function setExport(id, title, headers, rows, titled) { EXPORTS[id] = { title: title, headers: headers, rows: rows }; TITLED[id] = titled }
+// What an export may take from a section: the titled rows only while the box is ticked.
+function exportOf(id) { var e = EXPORTS[id]; return e && TITLED[id] && byId('with-titles').checked ? { title: e.title, headers: e.headers, rows: TITLED[id] } : e }
 
 // ---- overview export and projects ---------------------------------------------------------------------------------
 function drawOverviewExport() {
@@ -385,21 +391,21 @@ function drawExtras() {
   var tn = x.tests.pass + x.tests.fail + x.tests.stale + x.tests.none
   cards.push(panel('Tests', 'Last known state per session', hbar('Passed', x.tests.pass, tn, C.green, String(x.tests.pass)), hbar('Failed', x.tests.fail, tn, C.red, String(x.tests.fail)), hbar('Stale', x.tests.stale, tn, C.amber, String(x.tests.stale)), hbar('Not run', x.tests.none, tn, C.blue, String(x.tests.none))))
   var mc = Object.keys(x.modelCost).sort(function (a, c) { return x.modelCost[c] - x.modelCost[a] }), mmax = x.modelCost[mc[0]] || 1
-  cards.push(panel('Cost by model', 'Where the money went', mc.map(function (m) { return hbar(cap(m), x.modelCost[m], mmax, C.purple, money(x.modelCost[m])) })))
+  cards.push(panel('Cost by model', 'Where the money went', mc.map(function (m) { return hbar(modelLabel(m), x.modelCost[m], mmax, C.purple, money(x.modelCost[m])) })))
   var lt = Object.keys(x.levelTime).sort(), lmax = Math.max.apply(null, lt.map(function (k) { return x.levelTime[k] }).concat([1]))
   cards.push(panel('Time per Ponytail level', 'Agent time by the level the session ran on', lt.map(function (k) { return hbar(cap(k), x.levelTime[k], lmax, C.green, dur(Math.round(x.levelTime[k]))) })))
   var gmax = Math.max.apply(null, [].concat.apply([], x.grid).concat([1])), heat = h('div', 'hm')
   x.grid.forEach(function (rowv, d) { rowv.forEach(function (v, hr) { var c = h('i'); c.style.background = v ? C.purple : ''; c.style.opacity = v ? String(.25 + .75 * v / gmax) : ''; c.title = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d] + ' ' + hr + ':00, ' + v + ' turns'; heat.append(c) }) })
   cards.push(panel('When you work', 'Turns by weekday (Mon to Sun, top to bottom) and hour', heat))
   var top = panel('Most expensive sessions', 'Outliers are more than two deviations above the mean')
-  x.top.forEach(function (t) { top.append(row('li', [h('span', '', t.name.slice(0, 40)), t.outlier ? tag('outlier', 'warn') : null, h('span', 'sp'), h('span', 'num', money(t.cost))])) })
+  x.top.forEach(function (t, i) { top.append(row('li', [h('span', 'stitle', t.name.slice(0, 40)), h('span', 'snum', 'Session ' + (i + 1)), t.outlier ? tag('outlier', 'warn') : null, h('span', 'sp'), h('span', 'num', money(t.cost))])) })
   cards.push(top)
   cards.push(panel('Quality signals', 'From the journal', row('stats2', [stat('Push backs', x.corrections == null ? '–' : num1(x.corrections) + ' per 100', 'short replies like "no" or "wrong" of ' + x.prompts + ' prompts'), stat('Compactions', String(x.compactions), x.compactCtx == null ? '' : 'at ' + num1(x.compactCtx) + '% context on average'), stat('Subagent turns', String(x.agents), tok(x.agentTokens) + ' tokens')])))
   b.append(row('g2', cards))
   rows.push(['Cache hit, last day %', num1(x.cacheValues[x.cacheValues.length - 1])], ['Sessions with passed tests', String(x.tests.pass)], ['Sessions with failed tests', String(x.tests.fail)], ['Push backs per 100 prompts', num1(x.corrections)], ['Compactions', String(x.compactions)], ['Subagent turns', String(x.agents)], ['Subagent tokens', String(x.agentTokens)])
-  mc.forEach(function (m) { rows.push(['Cost, ' + cap(m), money(x.modelCost[m])]) }); lt.forEach(function (k) { rows.push(['Agent minutes, level ' + k, String(Math.round(x.levelTime[k]))]) })
-  x.top.forEach(function (t, i) { rows.push(['Expensive session ' + (i + 1), t.name + ' (' + money(t.cost) + ')']) })
-  setExport('extras', 'Extras', ['Metric', 'Value'], rows)
+  mc.forEach(function (m) { rows.push(['Cost, ' + modelLabel(m), money(x.modelCost[m])]) }); lt.forEach(function (k) { rows.push(['Agent minutes, level ' + k, String(Math.round(x.levelTime[k]))]) })
+  var spend = function (name) { return x.top.map(function (t, i) { return ['Expensive session ' + (i + 1), name(t) + money(t.cost)] }) }
+  setExport('extras', 'Extras', ['Metric', 'Value'], rows.concat(spend(function () { return '' })), rows.concat(spend(function (t) { return t.name + ': ' })))
 }
 
 // The numbers the share card carries beside the hero: projects, activity, reuse, router, plans and reviews.
@@ -440,7 +446,7 @@ function chosenIds() { return Array.from(byId('export-list').querySelectorAll('i
 function rawData() {
   var titles = byId('with-titles').checked, summary = {}, ids = chosenIds()
   var has = function () { return Array.prototype.some.call(arguments, function (x) { return ids.indexOf(x) >= 0 }) }
-  Object.keys(EXPORTS).forEach(function (id) { if (has(id)) summary[id] = EXPORTS[id] })
+  Object.keys(EXPORTS).forEach(function (id) { if (has(id)) summary[id] = exportOf(id) })
   var out = {
     app: BRAND, generated: new Date(now).toISOString(), scope: stamp(), titlesIncluded: titles,
     note: 'Project names are folder names; spare-, scratch-, sandbox and drive roots are grouped as Chats. Times are local to the machine that built the board.',
@@ -485,11 +491,12 @@ function printIds(ids) {
   var pages = document.querySelectorAll('.page'), theme = document.documentElement.getAttribute('data-theme')
   pages.forEach(function (p) { p.classList.toggle('print-skip', ids.indexOf(p.getAttribute('data-page')) < 0) })
   document.documentElement.setAttribute('data-theme', 'light')
+  document.documentElement.classList.toggle('hide-titles', !byId('with-titles').checked)
   var restored = false
   function restore() {
     if (restored) return
     restored = true
-    pages.forEach(function (p) { p.classList.remove('print-skip') }); document.documentElement.setAttribute('data-theme', theme); window.onafterprint = null
+    pages.forEach(function (p) { p.classList.remove('print-skip') }); document.documentElement.classList.remove('hide-titles'); document.documentElement.setAttribute('data-theme', theme); window.onafterprint = null
   }
   // afterprint is the normal way back; the timer is a safety net for a browser that never fires it.
   window.onafterprint = restore
@@ -516,10 +523,10 @@ function toCsv(e) {
   return [e.headers].concat(e.rows).map(function (r) { return r.map(q).join(',') }).join(NL)
 }
 function stamp(map) { return dkey(now) + ' · ' + (state.project ? maskTree(labelOf(state.project), map || {}) : 'All projects') + ' · ' + (state.period ? 'last ' + state.period + ' days' : 'all time') }
-function allMd(ids, hide) { var m = hide ? hideMap() : null; return ['# ' + BRAND, '', stamp(m), ''].concat(ids.map(function (id) { return toMd(m ? maskTree(EXPORTS[id], m) : EXPORTS[id]) + NL })).join(NL) }
+function allMd(ids, hide) { var m = hide ? hideMap() : null; return ['# ' + BRAND, '', stamp(m), ''].concat(ids.map(function (id) { return toMd(m ? maskTree(exportOf(id), m) : exportOf(id)) + NL })).join(NL) }
 function saveText(text, name, type) { download(new Blob([text], { type: type }), name) }
 function saveSection(id, fmt) {
-  var e = EXPORTS[id] || { title: id, headers: [], rows: [] }
+  var e = exportOf(id) || { title: id, headers: [], rows: [] }
   if (fmt === 'md') saveText(toMd(e), 'board-' + id + '.md', 'text/markdown')
   else if (fmt === 'csv') saveText(toCsv(e), 'board-' + id + '.csv', 'text/csv')
   else if (fmt === 'pdf') printIds([id])

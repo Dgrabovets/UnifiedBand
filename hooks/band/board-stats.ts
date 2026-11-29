@@ -182,14 +182,6 @@ export function routerSavings(rows, workers, events) {
   return out
 }
 
-// The band's router review of the last `days`, from the router's log and the journal alone.
-export function routerReview(audit, workers, events, now, days) {
-  var since = now - days * DAYMS, recent = function (x) { return x.ts >= since }
-  var rows = audit.filter(recent), stats = routerStats(rows, events), out = routerSavings(rows, workers.filter(recent), events)
-  out.days = days; out.total = stats.total; out.corrected = stats.corrected
-  return out
-}
-
 // The router report: the three goals of the original /router-report, from the audit log and the journal.
 // Cost is routerSavings; this adds quality (corrections, routed against kept), time (first turn after a decision), workers and tips.
 export function routerReport(rows, workers, events) {

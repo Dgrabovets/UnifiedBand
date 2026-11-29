@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Live } from '../types'
-import { EMPTY_LIVE, afterCompact, afterModelCommand, refresh, refreshReview } from './band/live'
+import { EMPTY_LIVE, afterCompact, afterModelCommand, refresh } from './band/live'
 import { bandDir } from './band/events'
 import { track, writeBoard } from './band/track'
 
@@ -43,7 +43,6 @@ const bar = (percent: number, width = 10) => {
 }
 const tone = (percent: number) => (percent >= 85 ? 'error' : percent >= 70 ? 'warning' : undefined)
 const tokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n))
-const money = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`
 const minutes = (ms: number) => (ms >= 3.6e6 ? `${(ms / 3.6e6).toFixed(1)}h` : `${Math.round(ms / 6e4)}m`)
 const until = (iso: string | undefined, now: number) => {
   if (iso === undefined) return ''
@@ -62,34 +61,6 @@ async function openBoard($: EngineInterface) {
   const file = await writeBoard($, await bandDir($))
   const windows = (await $.env.get('OS')) === 'Windows_NT'
   await $.process.run(windows ? ['cmd', '/c', 'start', '', file] : ['xdg-open', file])
-  // After the page is open, so the review never holds it back or stops it.
-  await refreshReview($).catch(() => {})
-}
-
-// Opening works the review out again, so it is never older than the click.
-async function toggleReview($: EngineInterface) {
-  const open = (await read($, live)).reviewOpen !== true
-  if (open) await refreshReview($)
-  await update($, live, l => ({ ...l, reviewOpen: open }))
-}
-
-// A saving, or what was spent on top: the figure and which way it went.
-const gain = (n: number) => `${money(Math.abs(n))} ${n < 0 ? 'More' : 'Saved'}`
-
-// The three lines of the router review: what the router's orders did, what all its workers did, and what the figures are.
-function reviewLines(r: Live['review']): string[] {
-  const days = `Last ${r?.days ?? 30} Days`
-  // A review kept from an older version of the band has other fields.
-  if (r?.orders === undefined || (r.total === 0 && r.finished === 0)) return [`Router Review · ${days}`, 'No Router Decisions Recorded In This Period', ' ']
-  const some = (priced: number, of: number) => (priced < of ? ` (${priced} Of ${of} Priced)` : '')
-  const auto = r.ran === 0 ? `${money(0)} Saved` : r.autoPriced > 0 ? `${gain(r.autoSaved)}${some(r.autoPriced, r.autoWorkers)}` : 'Not Priced'
-  const against = `${money(Math.abs(r.saved))} ${r.saved < 0 ? 'More' : 'Less'} Than On The Session Model`
-  const all = r.finished === 0 ? 'None Finished' : r.priced === 0 ? `${r.finished} Finished, Not Priced` : against + some(r.priced, r.finished)
-  return [
-    r.orders === 0 ? 'Auto-Routed: No Orders Sent' : `Auto-Routed: ${r.ran} Of ${r.orders} Orders Ran On A Worker · ${auto}`,
-    `All Router Workers, Auto And By Name: ${all}`,
-    `Router Review · ${days} · ${r.corrected} Corrected By You · Estimate From Worker Tokens, Local Logs, No Model Call`,
-  ]
 }
 
 export const register: Register = (on, options) => {
@@ -168,25 +139,12 @@ export const register: Register = (on, options) => {
         <Box flexGrow={1} />
         <Button key="review" plain label="Review" onPress={() => void run($, 'unified-band:ponytail-review').catch(() => $.ui.toast('Review Failed To Start'))} />
         <Button key="audit" plain label="Audit" onPress={() => void run($, 'unified-band:ponytail-audit').catch(() => $.ui.toast('Audit Failed To Start'))} />
-        <Button key="router" plain label="Router" onPress={() => toggleReview($).catch(() => $.ui.toast('Router Review Failed'))} />
         <Button key="board" plain label="Board" onPress={() => openBoard($).catch(() => $.ui.toast('Could Not Open The Board'))} />
         <Button key="compact" plain label={isCompact ? 'Expand' : 'Compact'} onPress={() => update($, compact, c => !c)} />
       </Box>
     )
 
-    // The review takes the place of the session lines and meters while it is open, also in a compact or short band.
-    const review = l.reviewOpen ? (
-      <Box flexDirection="column" paddingX={1}>
-        {reviewLines(l.review).map((line, i) => (
-          <Text key={`review-${i}`} bold={i < 2} dimColor={i === 2} wrap="truncate-end">
-            {line}
-          </Text>
-        ))}
-      </Box>
-    ) : null
-
-    // Compact is the buttons alone, and the review when it was asked for.
-    if (isCompact) return <Box flexDirection="column" width={width}>{header}{review}</Box>
+    if (isCompact) return <Box flexDirection="column" width={width}>{header}</Box>
 
     // The desktop's proportional font breaks block and line glyphs; an SVG with a fixed pixel height draws real ones.
     const svg = (vw: number, vh: number, shapes: string, alt: string, px: number, wpx?: number) => {
@@ -230,14 +188,14 @@ export const register: Register = (on, options) => {
 
     const session = [l.startedAt !== undefined ? `Session ${minutes(now - l.startedAt)}` : '', `${l.prompts} Prompts`].filter(x => x !== '').join(' · ')
     const router = l.router
-    const routerValue = router?.last ? `${cap(router.last.model)} ${cap(router.last.effort)}` : router ? 'No Decision Yet' : 'No Log'
-    const routerSub = router?.last
-      ? `${router.last.outcome === 'silent' ? 'Kept Session Model' : router.last.outcome} · ${minutes(now - router.last.at)} Ago`
-      : router
-        ? 'Log Exists, None This Session'
-        : 'Router Has Not Run'
-    // One short figure, so the decision after it still fits; the two full lines are behind the Router button.
-    const workers = l.review?.priced ? `~${gain(l.review.saved)} · ` : ''
+    // The cell names the model that answers: the worker's for an order, else the session's. A short follow-up has no pick of its own.
+    const last = router?.last
+    const ordered = last?.outcome === 'injected'
+    const routerValue = last ? (ordered ? `${cap(last.model)} ${cap(last.effort)}` : cap(last.parent)) : router ? 'No Decision Yet' : 'No Log'
+    // The "default" tier is Haiku only because no rule matched: that is no suggestion.
+    const suggested = last && last.tier !== 'default' && last.model !== last.parent ? ` · Suggested ${cap(last.model)}` : ''
+    const routerWords = ordered ? 'Order Sent To A Worker' : last?.outcome === 'plan_mode' ? 'Plan Mode' : last?.outcome === 'shadow' ? `Shadow Mode${suggested}` : `Kept Session Model${suggested}`
+    const routerSub = last ? `${routerWords} · ${minutes(now - last.at)} Ago` : router ? 'Log Exists, None This Session' : 'Router Has Not Run'
     const callers = b.openCallers.length > 0 ? ` · ⚠ ${b.openCallers.length} Callers Open` : ''
 
     // One limit on one line: name, a long meter, the figure, and when it resets. Percent widths, so the columns line up row to row.
@@ -293,7 +251,7 @@ export const register: Register = (on, options) => {
       <Box flexDirection="row" {...(framed ? { borderStyle: 'round', borderDimColor: true, paddingX: 1 } : {})}>
         {Cell({ k: 'tests', cols: 4, grow: 1, first: true, label: 'Tests', value: tests ? tests.value : 'Not Run', color: tests?.color, sub: tests ? tests.sub : 'No Test Command Seen' })}
         {Cell({ k: 'reuse', cols: 4, grow: 1, label: 'Reuse', value: reuse !== undefined ? `${reuse}%` : 'N/A', sub: `${reuse !== undefined ? `${b.reused.length} Of ${b.created.length}` : 'No New Code'}${callers}` })}
-        {Cell({ k: 'router', cols: 4, grow: 1, label: 'Model Router', value: routerValue, color: router ? undefined : 'warning', sub: `${workers}${routerSub}` })}
+        {Cell({ k: 'router', cols: 4, grow: 1, label: 'Model Router', value: routerValue, color: router ? undefined : 'warning', sub: routerSub })}
         {Cell({ k: 'project', cols: 4, grow: 1, label: 'Project', value: pct !== undefined ? `${pct}%` : 'N/A', color: pct !== undefined ? 'success' : undefined, sub: l.tasks ? `${l.tasks.done} Of ${l.tasks.total} Done` : `No ${progressFile}` })}
       </Box>
     )
@@ -311,7 +269,7 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column" width={width}>
         {header}
-        {rows >= 4 || review ? <Box flexDirection="column" marginTop={gap}>{review ?? body}</Box> : null}
+        {rows >= 4 ? <Box flexDirection="column" marginTop={gap}>{body}</Box> : null}
         {rows >= 6 ? <Box flexDirection="column" marginTop={gap}>{facts(framed)}</Box> : null}
       </Box>
     )
