@@ -70,14 +70,17 @@ projects.forEach((project, pi) => {
       })
       if (i % 6 === 0) events.push({ t: 'prompt', ts, session, project, words: 3, neg: rnd() < 0.15 })
       if (i % 8 === 3) {
-        const sent = DEMO ? audit.length % 6 === 2 || audit.length % 6 === 4 : i % 3 !== 0
-        const ran = sent && i % 3 === 1
-        audit.push({ ts, session, parent: 'sonnet', model: (DEMO ? ['sonnet', 'sonnet', 'haiku', 'sonnet', 'opus', 'sonnet'] : ['sonnet', 'opus', 'haiku'])[audit.length % (DEMO ? 6 : 3)], effort: 'low', tier: 'standard', conf: 0.6 + rnd() * 0.3, outcome: sent ? 'injected' : 'silent', ran, reason: 'moderate scope' })
-        if (i % 3 === 1) {
-          const model = d % 4 ? 'haiku' : 'opus',fresh = 4000 + i * 100, write = 26000 + i * 600, read = 400000 + i * 9000, output = 4000 + i * 90
+        const picked = (DEMO ? ['sonnet', 'sonnet', 'haiku', 'sonnet', 'opus', 'haiku'] : ['sonnet', 'opus', 'haiku'])[audit.length % (DEMO ? 6 : 3)]
+        // The demo follows the router: it only orders a cheaper model, and most orders run.
+        const sent = DEMO ? picked === 'haiku' : i % 3 !== 0
+        const ran = sent && (DEMO ? audit.length % 12 !== 5 : i % 3 === 1)
+        const reason = !DEMO ? 'moderate scope' : picked === 'haiku' ? 'project rule matched: typo' : picked === 'opus' ? 'design or investigate intent' : 'moderate scope'
+        audit.push({ ts, session, parent: 'sonnet', model: picked, effort: picked === 'opus' ? 'high' : 'low', tier: DEMO && picked === 'opus' ? 'deep' : 'standard', conf: 0.6 + rnd() * 0.3, outcome: sent ? 'injected' : 'silent', ran, reason })
+        if (DEMO ? ran : i % 3 === 1) {
+          const model = DEMO || d % 4 ? 'haiku' : 'opus', fresh = 4000 + i * 100, write = 26000 + i * 600, read = 400000 + i * 9000, output = 4000 + i * 90
           workers.push({ ts: ts + MIN, session, outcome: 'delegated', model, ms: 40000 + i * 900, auto: ran }, { ts: ts + 2 * MIN, session, outcome: 'worker_usage', model, actual: `claude-${model}-5-5`, auto: ran, parent: 'sonnet', fresh, write, read, output, input: fresh + write })
         }
-        if (i % 3 === 1 && rnd() < 0.4) events.push({ t: 'model', ts: ts + 2 * MIN, session, project, arg: 'sonnet' })
+        if (i % 3 === 1 && rnd() < (DEMO ? 0.08 : 0.4)) events.push({ t: 'model', ts: ts + 2 * MIN, session, project, arg: 'sonnet' })
       }
     }
     events.push({ t: 'run', ts: now - d * DAY + 40 * MIN, session, project, kind: d % 2 ? 'review' : 'audit', findings: 3 + (d % 5), high: d % 3, ms: 90000 })

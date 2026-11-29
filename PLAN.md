@@ -252,7 +252,7 @@ Why: in a real log of 42 decisions, 38 fell in the catch-all "moderate scope" ti
 
 - [x] Cost by model: rows written without a model are filled from the transcripts (SessionStart hook, `/ponytail band import`), one model family function for every tab, Fable included
 - [x] A Router button on the band: the review computed locally, an estimate with its baseline, refreshed at session start and when the Board opens
-- [ ] Press the Router button in a real Claude Code session (needs the new version installed)
+- Dropped in stage 20: the Router button is gone
 
 ### 19. Measured router savings (M)
 
@@ -263,8 +263,92 @@ The estimate of stage 18 counted orders that never ran and scaled a whole turn's
 - [x] A continued worker is recorded again, and the newest row counts; rotated router logs are read
 - [x] Cache writes of a reply with several passes are priced; Fable 5.2 has a price
 - [x] Version 0.4.0, so an installed 0.3.0 can update
-- [ ] See the two lines in a real Claude Code session (needs the new version installed)
-- [ ] New Router screenshot and video part (the old ones show the estimate)
+- Dropped in stage 20: the two lines went with the button
+- [x] New Router screenshot and video part (done in stage 20)
+
+### 20. Router clean-up, private exports, new demo video (M)
+
+Written as a spec first (the `to-spec` template of mattpocock/skills), then built.
+
+**Problem.** The band has a Router button the owner does not use. The Model Router section shows a model called "Unknown". An export can carry session titles that were not asked for. Orders to start a cheaper worker are sent on the first prompt for a model the session is not on. The demo video moves unevenly.
+
+**Solution.** The Board is the only place for router figures. Every row names a real model. Titles leave the page only when asked. The router never orders on a guess. The video is rebuilt with scripted, eased motion.
+
+**Stories.**
+
+1. As the owner, I want no Router button on the band, so the band holds only what I use.
+2. As a user, I want a short follow-up shown as kept on my model, so no row says "Unknown".
+3. As a user, I want the Model Router cell to name the model that answers, in plain words.
+4. As a user, I want exports without session titles unless I tick the box, in every format.
+5. As a user, I want a project's `router.json` limited to known effort levels, so it cannot write into the model's context.
+6. As a user, I want no routing order while the session's model is unknown.
+7. As a visitor, I want a smooth demo video that shows the current Board.
+
+**Implementation decisions.**
+
+- The router log keeps its format. Readers show a decision without a model as kept on the session's model.
+- The session's model comes from the transcript, then the session start, then `ANTHROPIC_MODEL` or the `model` setting. With none of these the prompt is not classified, unless it carries `#model=`.
+- One function hands a section to every export and swaps in titles only when the box is ticked. PDF hides them with a class.
+- PDF does not hide project names: the option says so.
+- The video adds a silver frame; the Board keeps its own colors.
+
+**Testing decisions.** Test what a person sees: band and statistics functions through `claude plugin test`, the hook through `scripts/router-edge.mjs`, exports on the demo Board in a browser.
+
+**Out of scope.** A new routing strategy (blocking costly workers, sending lookups to Haiku): it needs the owner's choice. The smaller audit items (CSV formulas, faint text contrast, phone layout).
+
+**Work.**
+
+- [x] Remove the Router button, its review and the cell's figure
+- [x] No "Unknown" in the matrix, the decisions and the band cell; old ledger rows read "Not recorded" in Cost by model
+- [x] The band cell shows the model that answers and plain outcome words
+- [x] Exports carry session titles only when asked
+- [x] Only known effort levels from project rules
+- [x] No order on a guessed session model
+- [x] CodeQL workflow
+- [x] Version 0.5.0 and README
+- [x] New demo video, screenshots of the changed section
+
+### 21. The router knows the session's live model (S)
+
+Status: built on 29 November, on the owner's request. Shadow mode was turned down, so the open question below stays open.
+
+**Problem.** The router ordered a Sonnet worker from a session that was already on Sonnet. In 0.4.0 the first prompt has no reply to read the model from, the session start carries no model, and the router assumes Opus. Stage 20 falls back to the configured model instead, which covers that case when the settings match. It still orders the session's own model when the model was picked in the app and differs from the settings, and on the first prompt after a model switch (the transcript names the old model).
+
+**Is code needed?** Releasing stage 20 alone fixes the case that was seen. The two cases left need this stage.
+
+**Solution.** The band's module asks the engine for the session's model on every prompt and hands it to the router hook before the hook runs.
+
+**Stories.**
+
+1. As the owner, I want no order for the model my session is on, also on the first prompt and right after a switch.
+2. As a user without the module, I want the router to behave as in stage 20.
+
+**Implementation decisions.**
+
+- The existing `prompt.submit` hook of the module reads `$.session.model()` and merges it into the router's session file before `next(e)`, which is what runs the command hooks. A file that cannot be read is not overwritten. A failed write never blocks the prompt.
+- The hook reads the model in this order: the live one, the transcript, the session start, the settings. With none there is no order.
+- The router log keeps its format.
+
+**Checked with a throwaway plugin (print mode, prompt blocked, no model call).** At the first prompt the transcript file does not exist and the prompt hook gets no model. The module's file is written before a command hook of the same plugin reads it, and it names the model chosen with `--model`. Switches in the middle of a session were checked after the build, the same way. Not checked: the desktop app.
+
+**Testing decisions.** A module test with a stand-in `$`: the model lands in the session file and the turn count stays. A hook case in `scripts/router-edge.mjs`: the live model is Sonnet, the settings and the last reply say Opus, so there is no order.
+
+**Out of scope.** The conflict with the host's rule on subagents (see the open question). The installed copy and the hot-reload copy of the mod.
+
+**Open question (the owner's choice, not built).** The desktop app tells the model not to start subagents unless the user asks, and an order asks for exactly that.
+
+- A. No code: `{"shadow": true}` in `~/.claude/router.json`; the router only logs what it would do. Recommended.
+- B. Word the order as a suggestion that needs the user's request.
+- C. Shadow mode by default in the desktop app.
+
+**Work.**
+
+- [x] The module writes the live model
+- [x] The hook reads it first; a note older than a minute is ignored
+- [x] Both tests, README line on where the model comes from
+- [x] `claude plugin validate .` and `claude plugin test .` pass
+- [x] Checked in the engine without a model call: the first prompt and switches in the middle of a session (`opusplan` reads as the model in use)
+- [ ] Seen in the desktop app after the update
 
 ## Decisions
 
