@@ -70,7 +70,7 @@ function runCase(c, kind) {
     const sessionId = `sid-${c.id}`
     const payload = { hook_event_name: 'UserPromptSubmit', prompt: c.prompt, cwd: project, session_id: sessionId, permission_mode: c.plan ? 'plan' : 'default' }
     if (c.transcript) payload.transcript_path = transcript
-    const env = { ...process.env, CC_ROUTER_CACHE_DIR: cache, CC_ROUTER_GLOBAL_CONFIG: join(dir, 'none.json'), CLAUDE_CONFIG_DIR: join(dir, 'claude'), PYTHONUTF8: '1' }
+    const env = { ...process.env, CC_ROUTER_CACHE_DIR: cache, CC_ROUTER_GLOBAL_CONFIG: join(dir, 'none.json'), CLAUDE_CONFIG_DIR: join(dir, 'claude'), PYTHONUTF8: '1', ANTHROPIC_MODEL: 'claude-opus-5-5' }
     delete env.CLAUDE_PROJECT_DIR
     delete env.CC_ROUTER_DISABLE
     const [cmd, args] = kind === 'python' ? ['python', [pythonHook]] : ['node', [join(root, 'hooks', 'router-hook.js'), 'prompt']]
@@ -115,7 +115,7 @@ function runAgentScenario(kind) {
     writeFileSync(transcript, [user, assistant('claude-opus-5-5', 50, 'p1'), JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result' }] } }), assistant('claude-opus-5-5', 70, 'p2')].join('\n') + '\n')
     const injected = (id, model) => JSON.stringify({ ts: 'x', session_id: 'sess', turns: 1, decision: { band: 'auto', model, decision_id: id }, outcome: 'injected' })
     writeFileSync(join(cache, 'audit.jsonl'), [injected('r_aaaaaaaaaa', 'haiku'), injected('r_bbbbbbbbbb', 'sonnet')].join('\n') + '\n')
-    const env = { ...process.env, CC_ROUTER_CACHE_DIR: cache, CLAUDE_CONFIG_DIR: join(dir, 'claude'), PYTHONUTF8: '1' }
+    const env = { ...process.env, CC_ROUTER_CACHE_DIR: cache, CLAUDE_CONFIG_DIR: join(dir, 'claude'), PYTHONUTF8: '1', ANTHROPIC_MODEL: 'claude-opus-5-5' }
     delete env.CLAUDE_PROJECT_DIR
     delete env.CC_ROUTER_DISABLE
     for (const [script, event, body] of AGENT_STEPS) {
@@ -143,7 +143,7 @@ function guardRows(layers) {
       const settings = scope === 'user' ? join(claude, 'settings.json') : join(project, '.claude', scope === 'project' ? 'settings.json' : 'settings.local.json')
       writeFileSync(settings, JSON.stringify({ enabledPlugins }))
     }
-    const env = { ...process.env, CC_ROUTER_CACHE_DIR: join(dir, 'cache'), CC_ROUTER_GLOBAL_CONFIG: join(dir, 'none.json'), CLAUDE_CONFIG_DIR: claude }
+    const env = { ...process.env, CC_ROUTER_CACHE_DIR: join(dir, 'cache'), CC_ROUTER_GLOBAL_CONFIG: join(dir, 'none.json'), CLAUDE_CONFIG_DIR: claude, ANTHROPIC_MODEL: 'claude-opus-5-5' }
     delete env.CC_ROUTER_DISABLE
     env.CLAUDE_PROJECT_DIR = project
     const payload = { hook_event_name: 'UserPromptSubmit', prompt: 'fix the typo in the README title please', session_id: 'g', cwd: project }

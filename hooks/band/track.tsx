@@ -3,8 +3,8 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { boardHtml, tasksFrom } from './board'
 import type { Band } from '../../types'
-import { boardExtra } from './events'
-import { afterPrompt, afterStart, afterTurn, countEdit } from './live'
+import { boardExtra, noteLiveModel } from './events'
+import { afterPrompt, afterTurn, countEdit, refresh } from './live'
 import {
   GREP_DEFS,
   NO_TOKENS,
@@ -198,7 +198,7 @@ export const track: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     known = await start($)
-    await afterStart($, options)
+    await refresh($, options)
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -229,6 +229,8 @@ export const track: Register = (on, options) => {
       await update($, band, b => (b.name === '' ? { ...EMPTY, ...b, name } : b))
     }
     await afterPrompt($, e)
+    // Before next(e), which runs the router's prompt hook.
+    await noteLiveModel($).catch(() => undefined)
     return next(e)
   }).catch(($, e, next) => next(e))
 

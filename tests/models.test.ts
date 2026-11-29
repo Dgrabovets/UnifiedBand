@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { extraStats, modelKey, routerReview, routerSavings, routerStats } from '../hooks/band/board-stats'
+import { extraStats, modelKey, routerSavings, routerStats } from '../hooks/band/board-stats'
 import { CSV_HEADER, mainModel, resume } from '../hooks/band/metrics'
 
 test('every spelling of a model id lands in one family, and only a missing id is unknown', () => {
@@ -31,14 +31,13 @@ const NOW = Date.UTC(2026, 10, 20)
 const worker = (extra: object) => ({ ts: NOW - DAY + 1000, session: 's', outcome: 'worker_usage', model: 'sonnet', actual: 'claude-sonnet-5-5', parent: 'opus', fresh: 0, write: 0, read: 0, output: 1e6, ...extra })
 const order = (ts: number, ran: boolean) => ({ ts, session: 's', parent: 'opus', model: 'sonnet', outcome: 'injected', ran })
 
-test('router review: orders that ran are told apart from all workers, and only the period counts', () => {
-  const audit = [order(NOW - 40 * DAY, true), order(NOW - DAY, true), order(NOW - DAY, false), { ...order(NOW - DAY, false), outcome: 'plan_mode' }]
+test('router savings: orders that ran are told apart from all workers', () => {
+  const audit = [order(NOW - DAY, true), order(NOW - DAY, false), { ...order(NOW - DAY, false), outcome: 'plan_mode' }]
   const events = [{ t: 'turn', session: 's', ts: NOW - DAY, model: 'claude-opus-5-5' }]
-  const workers = [worker({ auto: true }), worker({ actual: 'claude-opus-5-5', session: 'other', parent: 'sonnet' }), worker({ ts: NOW - 40 * DAY }), worker({ outcome: 'delegated' })]
-  const r = routerReview(audit, workers, events, NOW, 30)
+  const workers = [worker({ auto: true }), worker({ actual: 'claude-opus-5-5', session: 'other', parent: 'sonnet' }), worker({ outcome: 'delegated' })]
+  const r = routerSavings(audit, workers, events)
   // Sonnet for Opus saves $20 - $10, Opus on a Sonnet session costs the same $10 more.
-  expect([r.total, r.orders, r.ran, r.finished, r.priced, r.autoWorkers, r.autoPriced, r.autoSaved, r.saved]).toEqual([3, 2, 1, 2, 2, 1, 1, 10, 0])
-  expect(routerReview([], [], [], NOW, 30).total).toBe(0)
+  expect([r.orders, r.ran, r.finished, r.priced, r.autoWorkers, r.autoPriced, r.autoSaved, r.saved]).toEqual([2, 1, 2, 2, 1, 1, 10, 0])
 })
 
 test('router savings: every kind of token is priced, the journal names the session model, an unknown one is left out', () => {

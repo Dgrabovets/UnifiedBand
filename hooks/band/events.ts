@@ -27,12 +27,25 @@ export async function logEvent($: EngineInterface, ev: Ev) {
   if (old !== undefined) await $.fs.write(file, `${old}${JSON.stringify(ev)}\n`)
 }
 
-// The router's audit log: CC_ROUTER_CACHE_DIR when set (the router honours it), else <claude config>/cache/router.
-export async function routerLogPath($: EngineInterface) {
+// The router's folder: CC_ROUTER_CACHE_DIR when set (the router honours it), else <claude config>/cache/router.
+async function routerDir($: EngineInterface) {
   const set = await $.env.get('CC_ROUTER_CACHE_DIR')
-  if (set) return `${set}/audit.jsonl`
   const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
-  return `${(await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${home}/.claude`}/cache/router/audit.jsonl`
+  if (set) return set.replace(/^~(?=$|[\\/])/, () => home ?? '~')
+  return `${(await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${home}/.claude`}/cache/router`
+}
+
+export async function routerLogPath($: EngineInterface) {
+  return `${await routerDir($)}/audit.jsonl`
+}
+
+// Leaves the session's live model in the router's session file for the prompt hook, whose payload names no model.
+// A file that cannot be read or parsed rejects and stays as it is: it holds the turn count.
+export async function noteLiveModel($: EngineInterface) {
+  if ((await $.env.get('CC_ROUTER_DISABLE')) === '1') return
+  const file = `${await routerDir($)}/sessions/${(await $.session.id()).replace(/[^\w.-]/g, '_')}.json`
+  const state = (await $.fs.exists(file)) ? JSON.parse(await $.fs.read(file)) : {}
+  await $.fs.write(file, JSON.stringify({ ...state, live: { model: await $.session.model(), at: await $.clock.now() } }))
 }
 
 type LogRow = { [field: string]: any }
@@ -73,7 +86,8 @@ export function routerRows(log: LogRow[]) {
     if (r.decision) {
       const d = r.decision
       parents.set(r.session_id, d.parent)
-      audit.push({ ts: r.ts, session: r.session_id, parent: d.parent, model: d.model, effort: d.effort, tier: d.tier, conf: d.confidence, outcome: r.outcome, hint: r.outcome_hint, reason: d.reason, fanout: d.fanout === true, ran: ran.has(r) })
+      // A short follow-up picks no model: it stays on the session's, and no row says "unknown".
+      audit.push({ ts: r.ts, session: r.session_id, parent: d.parent, model: d.model || d.parent, effort: d.effort, tier: d.tier, conf: d.confidence, outcome: r.outcome, hint: r.outcome_hint, reason: d.reason, fanout: d.fanout === true, ran: ran.has(r) })
     } else if (isLaunch(r) && !(r.outcome === 'worker_usage' && r.agent_id && newest.get(r.agent_id) !== r)) {
       const session = r.session_id ?? sessions.get(r.agent_id)
       const u = r.usage ?? {}

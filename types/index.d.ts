@@ -29,10 +29,6 @@ export type Band = {
   details: boolean
 }
 
-// What routing saved over the last `days`, an estimate from the workers' tokens. `saved` is every finished worker,
-// `autoSaved` only those an order started; both are below zero when the workers cost more than the session model.
-export type Review = { days: number; total: number; corrected: number; orders: number; ran: number; finished: number; priced: number; saved: number; autoWorkers: number; autoPriced: number; autoSaved: number }
-
 export type Live = {
   branch: string
   root: string
@@ -44,8 +40,6 @@ export type Live = {
   compactions: number
   lastTurn?: { ms: number; cache?: number; at: number }
   router?: { total: number; routed: number; last?: { model: string; parent: string; tier: string; confidence: number; effort: string; reason: string; outcome: string; at: number } }
-  review?: Review
-  reviewOpen?: boolean
 }
 
 declare module 'claude-code' {
