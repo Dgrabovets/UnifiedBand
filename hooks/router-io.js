@@ -7,8 +7,9 @@
 //
 // Where things live (all under the Claude config dir, ~/.claude by default):
 //   cache/router/audit.jsonl        the audit log the Board reads (CC_ROUTER_CACHE_DIR moves the folder)
-//   cache/router/sessions/<id>.json per-session turn counter, the model the session started on and the live
-//                                   model the band's module notes on each prompt
+//   cache/router/labels.jsonl       the text and label of each #label= prompt, for scripts/router-eval.mjs
+//   cache/router/sessions/<id>.json per-session turn counter, the model the session started on, the #model= tags of
+//                                   the last prompt, and the live model and judge's verdict the band's module notes
 //   cache/router/agent-marks/       start times of Agent calls
 //   router.json                     global rules (CC_ROUTER_GLOBAL_CONFIG moves the file)
 
@@ -52,6 +53,16 @@ const settingsFiles = project => [
   path.join(project, '.claude', 'settings.json'),
   path.join(getClaudeDir(), 'settings.json'),
 ];
+
+// Whether a settings file of the project (not the user's own) sets one of these variables.
+function projectSets(cwd, names) {
+  const files = settingsFiles(process.env.CLAUDE_PROJECT_DIR || cwd || process.cwd());
+  const own = path.resolve(files[2]);
+  return files.slice(0, 2).filter(file => path.resolve(file) !== own).some(file => {
+    const { env } = readJson(file);
+    return Boolean(env) && names.some(name => Object.hasOwn(env, name));
+  });
+}
 
 // The model a new session starts on, as far as the machine says it: the environment, then the narrowest settings file.
 // shortcut: a model picked in the app for one session is not seen here; without the module's note the transcript names it from the second prompt on.
@@ -148,6 +159,18 @@ function appendAudit(rows, pyDumps, rotate) {
   } catch (e) {}
 }
 
+// ---- eval set ----
+
+const labelsFile = () => path.join(cacheDir(), 'labels.jsonl');
+
+// One JSON line per #label= prompt, read by scripts/router-eval.mjs. Silent on failure.
+function appendLabel(row) {
+  try {
+    fs.mkdirSync(cacheDir(), { recursive: true });
+    fs.appendFileSync(labelsFile(), JSON.stringify(row) + '\n');
+  } catch (e) {}
+}
+
 // ---- per-session state ----
 
 const sessionsDir = () => path.join(cacheDir(), 'sessions');
@@ -239,6 +262,7 @@ const writeOut = text => fs.writeSync(1, text);
 module.exports = {
   TRANSCRIPT_TAIL_BYTES,
   TRANSCRIPT_WIDE_BYTES,
+  appendLabel,
   auditLog,
   budgetGate,
   cacheDir,
@@ -247,9 +271,11 @@ module.exports = {
   expandUser,
   findProjectConfig,
   globalConfigPath,
+  labelsFile,
   newId,
   now,
   originalEnabled,
+  projectSets,
   appendAudit,
   readJson,
   readPayload,

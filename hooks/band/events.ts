@@ -27,25 +27,36 @@ export async function logEvent($: EngineInterface, ev: Ev) {
   if (old !== undefined) await $.fs.write(file, `${old}${JSON.stringify(ev)}\n`)
 }
 
+// Windows sets USERPROFILE, not HOME.
+export async function homeDir($: EngineInterface) {
+  return (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
+}
+
+export async function claudeDir($: EngineInterface) {
+  return (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await homeDir($)}/.claude`
+}
+
 // The router's folder: CC_ROUTER_CACHE_DIR when set (the router honours it), else <claude config>/cache/router.
 async function routerDir($: EngineInterface) {
   const set = await $.env.get('CC_ROUTER_CACHE_DIR')
-  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
+  const home = await homeDir($)
   if (set) return set.replace(/^~(?=$|[\\/])/, () => home ?? '~')
-  return `${(await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${home}/.claude`}/cache/router`
+  return `${await claudeDir($)}/cache/router`
 }
 
 export async function routerLogPath($: EngineInterface) {
   return `${await routerDir($)}/audit.jsonl`
 }
 
-// Leaves the session's live model in the router's session file for the prompt hook, whose payload names no model.
+// Leaves the session's live model in the router's session file for the prompt hook, whose payload names no model,
+// and the judge's verdict when there is one for this prompt (an earlier one is taken away).
 // A file that cannot be read or parsed rejects and stays as it is: it holds the turn count.
-export async function noteLiveModel($: EngineInterface) {
+export async function noteLiveModel($: EngineInterface, verdict?: { key: string; model: string }) {
   if ((await $.env.get('CC_ROUTER_DISABLE')) === '1') return
   const file = `${await routerDir($)}/sessions/${(await $.session.id()).replace(/[^\w.-]/g, '_')}.json`
   const state = (await $.fs.exists(file)) ? JSON.parse(await $.fs.read(file)) : {}
-  await $.fs.write(file, JSON.stringify({ ...state, live: { model: await $.session.model(), at: await $.clock.now() } }))
+  const at = await $.clock.now()
+  await $.fs.write(file, JSON.stringify({ ...state, live: { model: await $.session.model(), at }, judge: verdict && { ...verdict, at } }))
 }
 
 type LogRow = { [field: string]: any }

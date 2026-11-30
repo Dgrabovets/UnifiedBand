@@ -6,7 +6,8 @@ import { computeWaves, needsWorktree, parseFiles, partitionBatches, planExecutio
 import { cases } from './router-fixture'
 import type { Case } from './router-fixture'
 
-const CYRILLIC = /[Ѐ-ӿ]/
+// Scripts the port reads and the original did not.
+const OTHER_SCRIPT = /[Ѐ-ӿ\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u
 const deps = { now: () => 'T', sha: () => 'S', id: () => 'x', budgetGate: () => true }
 
 // What router-hook.js does for one prompt, with the disk replaced by the case: the same steps, in the same order.
@@ -29,8 +30,8 @@ const strip = (row: Record<string, unknown> | null) => {
 
 test('the port decides like the Python original on every prompt of the differential corpus', () => {
   expect(cases.length > 60).toBe(true)
-  // A Cyrillic prompt is decided differently on purpose (the port reads Russian, the original did not): tests/router-russian.test.ts.
-  const different = cases.filter(c => !CYRILLIC.test(c.prompt)).flatMap(c => {
+  // A Russian, Chinese or Japanese prompt is decided differently on purpose: tests/router-russian.test.ts, router-languages.test.ts.
+  const different = cases.filter(c => !OTHER_SCRIPT.test(c.prompt)).flatMap(c => {
     const got = route(c)
     // A guard added beyond the original keeps an injected decision inline: the decision itself must still be the original's.
     const guard = got.row?.outcome_hint === 'refers_back_inline' || got.row?.outcome_hint === 'pasted_failure_inline'

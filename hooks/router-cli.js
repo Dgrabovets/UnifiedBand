@@ -29,7 +29,7 @@ async function classify(args) {
   const parent = parentAt >= 0 ? args.splice(parentAt, 2)[1] : core.DEFAULT_PARENT_MODEL;
   const planAt = args.indexOf('--plan');
   const planMode = planAt >= 0 && args.splice(planAt, 1).length === 1;
-  const prompt = core.pyStrip(args.join(' '));
+  const [prompt] = core.splitLabel(core.pyStrip(args.join(' ')));
   const deps = { now: io.now, sha: io.sha, id: io.newId, budgetGate: () => false };
   if (!Object.hasOwn(core.TIER_RANK, parent)) return console.log(`Unknown parent model "${parent}": use haiku, sonnet, opus or fable.`);
   if (core.gate(prompt, deps)[0]) return console.log('Skipped: the router ignores this prompt (empty, too short, #noshift, a goal turn or a harness event).');
