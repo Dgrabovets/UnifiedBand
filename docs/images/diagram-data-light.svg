@@ -1017,10 +1017,11 @@ been cleared for every commercial, promotional, or redistributive use.</metadata
 
         <!-- Legend -->
 
-      <style>svg { --bg: transparent !important; --grid: transparent !important; --canvas-dot: transparent !important; --text: #111317 !important; --text-muted: #474d57 !important; --text-dim: #7b8390 !important; --text-faint: #5b6472 !important; --panel: #f4f5f7 !important; --panel-border: #d3d7de !important; --lane-fill: transparent !important; --lane-stroke: #d3d7de !important; --arrow: #7b8390 !important; --arrow-emphasis: #262b34 !important; --mask: #ffffff !important; --external-fill: transparent !important; --external-stroke: #7b8390 !important; --frontend-fill: #f4f5f7 !important; --frontend-stroke: #9aa3b0 !important; --backend-fill: #f4f5f7 !important; --backend-stroke: #9aa3b0 !important; --database-fill: #f4f5f7 !important; --database-stroke: #9aa3b0 !important; --cloud-fill: #f4f5f7 !important; --cloud-stroke: #9aa3b0 !important; --security-fill: #f4f5f7 !important; --security-stroke: #9aa3b0 !important; --messagebus-fill: #f4f5f7 !important; --messagebus-stroke: #9aa3b0 !important; }
-svg rect.c-backend, svg rect.c-database { fill: #f4f5f7 !important; stroke: #9aa3b0 !important; }
-svg rect.c-external:not(.c-mask) { fill: none !important; stroke: #7b8390 !important; stroke-dasharray: 6 4; }
-svg .a-dashed { stroke: #5b6472 !important; }
-svg .t-edge-dashed { fill: #5b6472 !important; }
+      <style>svg { --bg: transparent !important; --grid: transparent !important; --canvas-dot: transparent !important; --text: #111317 !important; --text-muted: #262b34 !important; --text-dim: #474d57 !important; --text-faint: #474d57 !important; --panel: #f4f5f7 !important; --panel-border: #d3d7de !important; --lane-fill: transparent !important; --lane-stroke: #9aa3b0 !important; --arrow: #474d57 !important; --arrow-emphasis: #262b34 !important; --mask: #ffffff !important; --external-fill: transparent !important; --external-stroke: #474d57 !important; --frontend-fill: #f4f5f7 !important; --frontend-stroke: #5b6472 !important; --backend-fill: #f4f5f7 !important; --backend-stroke: #5b6472 !important; --database-fill: #f4f5f7 !important; --database-stroke: #5b6472 !important; --cloud-fill: #f4f5f7 !important; --cloud-stroke: #5b6472 !important; --security-fill: #f4f5f7 !important; --security-stroke: #5b6472 !important; --messagebus-fill: #f4f5f7 !important; --messagebus-stroke: #5b6472 !important; }
+svg rect.c-backend, svg rect.c-database { fill: #f4f5f7 !important; stroke: #5b6472 !important; }
+svg rect.c-external:not(.c-mask) { fill: none !important; stroke: #474d57 !important; stroke-dasharray: 6 4; }
+svg .a-dashed { stroke: #474d57 !important; }
+svg .t-edge-dashed { fill: #474d57 !important; }
 svg .t-edge-emphasis { fill: #262b34 !important; }
+svg .m-dashed { fill: #474d57 !important; }
 </style></svg>
