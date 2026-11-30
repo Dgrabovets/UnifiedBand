@@ -254,12 +254,17 @@ export function planStats(events, projects, now) {
 // ---- review and audit -----------------------------------------------------------------------------------------------
 export function runStats(events, now) {
   var runs = ofType(events, 'run').sort(function (a, b) { return a.ts - b.ts }), turns = bySession(ofType(events, 'turn')), weeks = {}, costs = [], fixed = 0, kinds = { review: 0, audit: 0 }
+  var sources = { ponytail: 0, 'code-review': 0, 'security-review': 0, agent: 0 }
   runs.forEach(function (r) {
     kinds[r.kind] = (kinds[r.kind] || 0) + 1
+    // Rows written before the source was recorded are Ponytail's: nothing else was counted then.
+    var source = r.source || 'ponytail'; sources[source] = (sources[source] || 0) + 1
     var w = mondayKey(r.ts); weeks[w] = (weeks[w] || 0) + 1
     var list = turns[r.session] || [], at = -1
     for (var i = 0; i < list.length; i++) if (list[i].ts <= r.ts) at = i
-    if (at > 0) costs.push(Math.max(0, list[at].cost - list[at - 1].cost))
+    // A run's cost is its turn's, logged at the same moment. An agent is logged in the middle of one, and a typed
+    // /code-review has no turn at all.
+    if (at > 0 && r.source !== 'agent' && list[at].ts === r.ts) costs.push(Math.max(0, list[at].cost - list[at - 1].cost))
     var edits = sum(list.filter(function (e) { return e.ts > r.ts && e.ts - r.ts <= 30 * 60000 }).map(function (e) { return e.edits || 0 }))
     if (edits > 0) fixed++
   })
@@ -267,7 +272,7 @@ export function runStats(events, now) {
   for (var i = 11; i >= 0; i--) keys.push(mondayKey(now - i * 7 * DAYMS))
   var known = runs.filter(function (r) { return r.findings != null })
   return {
-    runs: runs.length, kinds: kinds, weekKeys: keys, weekValues: keys.map(function (k) { return weeks[k] || 0 }),
+    runs: runs.length, kinds: kinds, sources: sources, weekKeys: keys, weekValues: keys.map(function (k) { return weeks[k] || 0 }),
     avgCost: mean(costs), avgFindings: mean(known.map(function (r) { return r.findings })), avgHigh: mean(known.filter(function (r) { return r.high != null }).map(function (r) { return r.high })),
     fixedShare: runs.length ? fixed / runs.length : null
   }
@@ -354,6 +359,16 @@ export function guardCell(v) {
   return typeof v === 'string' && /^'*[=+@\t\r-]/.test(v) && !isFinite(Number(v)) ? "'" + v : v
 }
 
+// A day's largest sessions by the chart's metric, each with the words that say what the work was.
+export function dayRows(tasks, day, pick, notes) {
+  var found = tasks.filter(function (t) { return t.started.slice(0, 10) === day }).sort(function (a, b) { return pick(b) - pick(a) })
+  var rows = found.slice(0, 3).map(function (t) {
+    var note = notes && Object.prototype.hasOwnProperty.call(notes, t.key) ? notes[t.key] : ''
+    return { project: t.project, value: pick(t), text: note || t.name || '' }
+  })
+  return { rows: rows, more: found.length - rows.length }
+}
+
 // What the page runs: the constants as text, then every function above as it was written.
 export const STATS_SRC = [
   'var DAYMS = ' + DAYMS + ', HOURMS = ' + HOURMS + ', MODEL_ORDER = ' + JSON.stringify(MODEL_ORDER) + ', LIST_PRICE = ' + JSON.stringify(LIST_PRICE) + ', HAIKU_LONG = ' + JSON.stringify(HAIKU_LONG) + ', CURRENT = ' + JSON.stringify(CURRENT),
@@ -384,4 +399,5 @@ export const STATS_SRC = [
   String(maskTree),
   String(nameMap),
   String(guardCell),
+  String(dayRows),
 ].join('\n')

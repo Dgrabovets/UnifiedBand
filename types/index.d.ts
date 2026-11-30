@@ -47,6 +47,6 @@ export type Live = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'unified-band': { band: Band; live: Live; compact: boolean }
+    'unified-band': { band: Band; live: Live; compact: boolean; plan: string }
   }
 }

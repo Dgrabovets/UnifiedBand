@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Limit, Live } from '../types'
-import { EMPTY_LIVE, afterCompact, afterModelCommand, refresh, syncLimits, syncOnTyping } from './band/live'
+import { EMPTY_LIVE, afterCompact, afterModelCommand, openPlan, refresh, syncLimits, syncOnTyping } from './band/live'
 import { bandDir } from './band/events'
 import { mergeLimits, newestLimits, saveReading } from './band/limits'
 import { percent } from './band/metrics'
@@ -10,9 +10,12 @@ import { track, writeBoard } from './band/track'
 
 const NAME = 'unified-band'
 const LEVELS = ['off', 'lite', 'full', 'ultra'] as const
+// One drawing holds 100000 characters in all.
+const PLAN_MAX = 90000
 // Same key as band/live.tsx: the scan needs each module's atoms spelled in the module itself.
 const live = atom({ plugin: 'unified-band', key: 'live' } as const, EMPTY_LIVE)
 const compact = atom({ plugin: 'unified-band', key: 'compact' } as const, false)
+const planText = atom({ plugin: 'unified-band', key: 'plan' } as const, '')
 // The tracked task state; band/track.tsx writes it, this file only draws it.
 const ponytail = atom(
   { plugin: 'unified-band', key: 'band' } as const,
@@ -111,6 +114,18 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
+  on('ui.render', { component: 'Pane', requestId: 'plan' }, async ($, e) => {
+    const { Box, Markdown } = $.ui.resolve(e)
+    // A drawing takes no control character but a tab and a newline.
+    const plan = (await read($, planText)).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+    const shown = plan.length > PLAN_MAX ? `${plan.slice(0, PLAN_MAX)}\n\nThe rest is in the file.` : plan
+    return (
+      <Box flexDirection="column" paddingX={1}>
+        <Markdown text={shown === '' ? 'No plan file.' : shown} />
+      </Box>
+    )
+  }).catch(($, e, next) => next(e))
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || (e.plugin !== undefined && e.plugin !== 'unified-band')) return next(e)
 
@@ -179,7 +194,7 @@ export const register: Register = (on, options) => {
     }
     // Fixed columns: each cell is an equal share of the row. The first line is the label and value, the second a sub line or a meter,
     // and a tall cell has a third (the meter's sub line). The inner box clips, so a long sub line never runs over the next bar.
-    const Cell = (p: { k: string; cols: number; grow?: number; first?: boolean; tall?: boolean; label: string; value: string; sub?: string; color?: 'success' | 'warning' | 'error'; percent?: number }) => (
+    const Cell = (p: { k: string; cols: number; grow?: number; first?: boolean; tall?: boolean; label: string; value: string; sub?: string; color?: 'success' | 'warning' | 'error'; percent?: number; open?: () => Promise<unknown> }) => (
       <Box key={p.k} flexDirection="row" {...(p.grow === undefined ? { width: `${Math.floor(100 / p.cols)}%` } : { flexGrow: p.grow, flexShrink: 1 })}>
         <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden" paddingRight={1}>
           <Box flexDirection="row" gap={1}>
@@ -189,6 +204,7 @@ export const register: Register = (on, options) => {
             <Text bold color={p.color} wrap="truncate-end">
               {p.value}
             </Text>
+            {p.open === undefined ? null : <Button key="plan" plain label="Plan" onPress={p.open} />}
           </Box>
           {p.percent !== undefined ? (
             meter(p.percent, p.color)
@@ -279,7 +295,7 @@ export const register: Register = (on, options) => {
         {Cell({ k: 'tests', cols: 4, grow: 1, first: true, label: 'Tests', value: tests ? tests.value : 'Not Run', color: tests?.color, sub: tests ? tests.sub : 'No Test Command Seen' })}
         {Cell({ k: 'reuse', cols: 4, grow: 1, label: 'Reuse', value: reuse !== undefined ? `${reuse}%` : 'N/A', sub: `${b.reused.length} Reused · ${b.created.length} New${callers}` })}
         {Cell({ k: 'router', cols: 4, grow: 1, label: 'Model Router', value: routerValue, color: router ? undefined : 'warning', sub: routerSub })}
-        {Cell({ k: 'project', cols: 4, grow: 1, label: 'Project', value: pct !== undefined ? `${pct}%` : 'N/A', color: pct !== undefined ? 'success' : undefined, sub: l.tasks ? `${l.tasks.done} Of ${l.tasks.total} Done` : `No ${progressFile}` })}
+        {Cell({ k: 'project', cols: 4, grow: 1, label: 'Project', value: pct !== undefined ? `${pct}%` : 'N/A', color: pct !== undefined ? 'success' : undefined, sub: l.tasks ? `${l.tasks.done} Of ${l.tasks.total} Done` : `No ${progressFile}`, open: l.tasks ? () => openPlan($, options).catch(() => $.ui.toast('Could Not Open The Plan')) : undefined })}
       </Box>
     )
 

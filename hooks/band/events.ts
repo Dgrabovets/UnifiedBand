@@ -20,7 +20,16 @@ export async function bandDir($: EngineInterface) {
 
 // One file per session and day, so two sessions never write the same file and a file stays small.
 // A read that fails on a file that exists must not turn into an overwrite: the event is dropped instead.
-export async function logEvent($: EngineInterface, ev: Ev) {
+export function logEvent($: EngineInterface, ev: Ev) {
+  // One after another: agents that end together would otherwise read the same file and drop each other's line.
+  const written = queue.then(() => appendEvent($, ev))
+  queue = written.catch(() => undefined)
+  return written
+}
+
+let queue: Promise<unknown> = Promise.resolve()
+
+async function appendEvent($: EngineInterface, ev: Ev) {
   const name = `events-${new Date(ev.ts).toISOString().slice(0, 10)}-${(ev.session.slice(0, 8) || 'none').replace(/[^\w-]/g, '_')}.jsonl`
   const file = `${await bandDir($)}/${name}`
   const old = (await $.fs.exists(file)) ? await $.fs.read(file).catch(() => undefined) : ''
@@ -140,5 +149,12 @@ export async function boardExtra($: EngineInterface, since = 0) {
   const { audit, workers } = routerRows(await routerLog($))
   // A broken board.json costs only the config, not the journal and the router log.
   const config = await $.fs.read(`${dir}/board.json`).then(JSON.parse).catch(() => ({}))
-  return { events: events.sort((a, b) => ((a as Ev).ts ?? 0) - ((b as Ev).ts ?? 0)), audit, workers, config }
+  return { events: events.sort((a, b) => ((a as Ev).ts ?? 0) - ((b as Ev).ts ?? 0)), audit, workers, config, notes: await boardNotes($, dir) }
+}
+
+// The owner's few words on a session, by ledger row key. The mod only reads them; a broken file means none.
+async function boardNotes($: EngineInterface, dir: string): Promise<Record<string, string>> {
+  const read: unknown = await $.fs.read(`${dir}/notes.json`).then(text => JSON.parse(text as string)).catch(() => undefined)
+  if (read === null || typeof read !== 'object' || Array.isArray(read)) return {}
+  return Object.fromEntries(Object.entries(read).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
 }

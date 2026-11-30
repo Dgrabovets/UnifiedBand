@@ -35,6 +35,7 @@ export const SECTIONS_CSS = `
 .top .btn.sm[hidden]{display:none}.top .btn.sm{margin-bottom:8px}
 @media print{
 .side,.actions,.exp,.theme,.top .btn.sm,.seg,dialog{display:none!important}
+.tip{display:none!important}
 .app{display:block}main{padding:0;max-width:none}
 .page{display:none}.page.on,.page:not(.print-skip){display:flex}.page.print-skip{display:none!important}
 .page{break-after:page}.page:last-of-type{break-after:auto}
@@ -375,12 +376,14 @@ function drawPlans() {
 function drawRuns() {
   var r = runStats(scopeEv(), now), b = byId('b-runs'); b.textContent = ''
   if (!r.runs) return emptyBody('runs', 'Review and Audit', 'No review or audit in this period. The buttons on the band start them.')
+  var names = [['ponytail', 'Ponytail'], ['code-review', '/code-review'], ['security-review', '/security-review'], ['agent', 'Agents']], most = Math.max.apply(null, names.map(function (n) { return r.sources[n[0]] }).concat([1]))
+  var bySource = panel('By source', 'Who ran the review or audit', names.map(function (n) { return hbar(n[1], r.sources[n[0]], most, C.yellow, String(r.sources[n[0]])) }))
   var panelRuns = panel('Runs per week', 'Last 12 weeks', columns(r.weekValues, { color: function () { return C.yellow }, title: function (v, i) { return v + ' runs, week of ' + r.weekKeys[i] } }),
     row('stats3', [stat('Runs', String(r.runs), r.kinds.review + ' review · ' + r.kinds.audit + ' audit'), stat('Average cost', r.avgCost == null ? '–' : money(r.avgCost), 'per run'), stat('Findings', num1(r.avgFindings), r.avgHigh == null ? 'per run' : num1(r.avgHigh) + ' must fix')]))
   var fixed = panel('Did it lead to edits?', 'Runs followed by file edits within 30 minutes', hbar('Edited after', r.fixedShare == null ? 0 : r.fixedShare * 100, 100, C.yellow, r.fixedShare == null ? '–' : pct(r.fixedShare * 100)),
     h('div', 'note', 'The journal keeps counts, not report text, so repeated finding types are not tracked.'))
-  b.append(row('g2', [panelRuns, fixed]))
-  setExport('runs', 'Review and Audit', ['Metric', 'Value'], [['Runs', String(r.runs)], ['Review runs', String(r.kinds.review)], ['Audit runs', String(r.kinds.audit)], ['Average cost per run', r.avgCost == null ? '' : money(r.avgCost)], ['Average findings', num1(r.avgFindings)], ['Average must-fix', num1(r.avgHigh)], ['Followed by edits, %', num1(r.fixedShare == null ? null : r.fixedShare * 100)]])
+  b.append(row('g2', [panelRuns, fixed]), row('g2', [bySource]))
+  setExport('runs', 'Review and Audit', ['Metric', 'Value'], [['Runs', String(r.runs)], ['Review runs', String(r.kinds.review)], ['Audit runs', String(r.kinds.audit)], ['Average cost per run', r.avgCost == null ? '' : money(r.avgCost)], ['Average findings', num1(r.avgFindings)], ['Average must-fix', num1(r.avgHigh)], ['Followed by edits, %', num1(r.fixedShare == null ? null : r.fixedShare * 100)]].concat(names.map(function (n) { return ['Runs by ' + n[1], String(r.sources[n[0]])] })))
 }
 
 // ---- extras ---------------------------------------------------------------------------------------------------------
@@ -453,7 +456,7 @@ function rawData() {
     note: 'Project names are folder names; spare-, scratch-, sandbox and drive roots are grouped as Chats. Times are local to the machine that built the board.',
     schema: {
       tasks: 'one row per session: key, started (local), project, cost in USD (API price, not a bill), turns, agentMinutes, tokens, reuse percent or null, tests, level, model',
-      events: 'journal, one object per event. t=turn: ts, session, project, ms, cost, turns, level, model, ctx percent, five and seven limit percent with their reset times, compactions, cache percent, tests, reused, created, callers, edits, plan {done,total}, router. t=prompt: words, neg (a short push back). t=compact: ctx. t=model: a /model command. t=run: kind review or audit, findings, high. t=agent: subagent turn, tokens',
+      events: 'journal, one object per event. t=turn: ts, session, project, ms, cost, turns, level, model, ctx percent, five and seven limit percent with their reset times, compactions, cache percent, tests, reused, created, callers, edits, plan {done,total}, router. t=prompt: words, neg (a short push back). t=compact: ctx. t=model: a /model command. t=run: kind review or audit, source (ponytail, code-review, security-review or agent), agent type, findings, high. t=agent: subagent turn, tokens',
       router: 'one object per classified prompt: ts, session, parent (your model), model (chosen), effort, tier, conf, outcome (silent, injected, shadow or plan_mode), ran (an injected order started a worker), reason',
       workers: 'router workers: ts, session, outcome (delegated, delegated_failed or worker_usage, the newest usage per worker), model, actual, auto (started by an order), parent, token totals fresh, write, read, output'
     },
@@ -471,7 +474,7 @@ function rawData() {
   if (!has('overview', 'projects', 'reuse', 'extras')) delete out.tasks
   if (!has('context', 'reuse', 'router', 'plans', 'runs', 'extras')) delete out.events
   if (!has('router')) { delete out.router; delete out.workers }
-  if (byId('hide-names').checked) { var m = hideMap(); out = maskTree(out, m); out.config = maskTree(CFG, m, true); out.scope = stamp(m) }
+  if (byId('hide-names').checked) { var m = hideMap(); out = maskTree(out, m); out.config = maskTree(CFG, m, true); out.scope = stamp(m); (out.events || []).forEach(function (e) { delete e.agent }) }
   return JSON.stringify(out, null, 1)
 }
 function saveRaw() { saveText(rawData(), SLUG + '-data-' + dkey(now) + '.json', 'application/json') }
