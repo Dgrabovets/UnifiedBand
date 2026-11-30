@@ -1,4 +1,5 @@
-export type Limit = { kind: string; percentUsed: number; resetsAt?: string }
+// `at`: when a session measured it; absent for a figure of unknown age.
+export type Limit = { kind: string; percentUsed: number; resetsAt?: string; at?: number }
 
 export type Tests = {
   state: 'none' | 'pass' | 'fail' | 'stale'
@@ -34,6 +35,8 @@ export type Live = {
   root: string
   context?: number
   limits: Limit[]
+  // When the shared readings were last reread; a new value redraws ages and countdowns.
+  checkedAt?: number
   tasks: { done: number; total: number } | null
   startedAt?: number
   prompts: number

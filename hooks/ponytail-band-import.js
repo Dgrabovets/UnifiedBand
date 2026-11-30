@@ -217,6 +217,17 @@ function ledgerDir() {
   return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'ponytail', 'band');
 }
 
+// The band's engine calls cannot delete a file, so its old limit readings are removed here.
+// Eight days: a reading older than the weekly window says nothing.
+function pruneLimits() {
+  const dir = ledgerDir();
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => /^limits-[\w-]+\.json$/.test(f)); } catch (e) {}
+  for (const f of files) {
+    try { if (Date.now() - fs.statSync(path.join(dir, f)).mtimeMs > 8 * 86400000) fs.unlinkSync(path.join(dir, f)); } catch (e) {}
+  }
+}
+
 function run() {
   const root = path.join(getClaudeDir(), 'projects');
   const byProject = new Map();
@@ -355,6 +366,7 @@ if (require.main === module) {
     const { sessions, added } = run();
     process.stdout.write(`ponytail band import: ${sessions} past sessions found, ${added} new rows in the board.\n`);
   }
+  pruneLimits();
   const { missing, filled } = repairModels();
   process.stdout.write(`ponytail band import: ${filled} of ${missing} rows without a model filled.\n`);
 } else if (process.argv[1] === 'repair') {

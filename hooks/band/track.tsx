@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { boardHtml, tasksFrom } from './board'
 import type { Band } from '../../types'
 import { boardExtra, noteLiveModel } from './events'
-import { afterPrompt, afterTurn, countEdit, refresh } from './live'
+import { afterPrompt, afterTurn, countEdit, refresh, startTicking, stopTicking, syncLimits } from './live'
 import {
   GREP_DEFS,
   NO_TOKENS,
@@ -198,6 +198,7 @@ export const track: Register = (on, options) => {
   let known = new Map<string, string>()
 
   on('session.start', async ($, e, next) => {
+    startTicking($)
     known = await start($)
     await refresh($, options)
     return next(e)
@@ -218,6 +219,8 @@ export const track: Register = (on, options) => {
 
   // /clear starts a new task: the counters start over, the cost baseline stays.
   on('session.end', async ($, e, next) => {
+    // /clear and /resume go on in the same process with no new session.start, so the timer stays.
+    if (e.reason !== 'clear' && e.reason !== 'resume') stopTicking()
     if (e.reason === 'clear') await update($, band, b => ({ ...EMPTY, ...b, ...TASK }))
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -229,6 +232,8 @@ export const track: Register = (on, options) => {
       const name = (text.split('\n')[0] ?? '').slice(0, 60)
       await update($, band, b => (b.name === '' ? { ...EMPTY, ...b, name } : b))
     }
+    // Not awaited: the prompt goes on at once.
+    void syncLimits($).catch(() => undefined)
     await afterPrompt($, e)
     // Before next(e), which runs the router's prompt hook.
     await noteLiveModel($).catch(() => undefined)
