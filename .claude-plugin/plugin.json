@@ -1,25 +1,25 @@
 {
   "name": "unified-band",
-  "version": "0.8.2",
-  "description": "Ponytail mode and skills, the model router (cheaper worker agents for routable prompts) and one band above the prompt: controls, session info, tests, limits, model router and project completion.",
+  "version": "0.8.3",
+  "description": "Ponytail mode and skills, the model router (cheaper worker agents for routable prompts) and one band above the prompt: controls, session info, tests, limits, model router and project progress.",
   "types": "./types/index.d.ts",
   "userConfig": {
     "progressFile": {
       "type": "string",
       "title": "Progress file",
-      "description": "Markdown checklist at the repo root. Project Completion is its checked boxes over all boxes. The band shows N/A when the file is missing.",
+      "description": "Markdown checklist at the repo root. The Project figure is its checked boxes over all boxes. The band shows N/A when the file is missing.",
       "default": "PLAN.md"
     },
     "ledger": {
       "type": "boolean",
       "title": "Task board",
-      "description": "After every turn, write this task's row to ~/.config/ponytail/band/<project>.csv for the board.",
+      "description": "After every turn, write this task's row to ~/.config/ponytail/band/<project>-<session>.csv for the Board.",
       "default": true
     },
     "webhookUrl": {
       "type": "string",
       "title": "Webhook URL",
-      "description": "Optional: an https address that gets this task's row as JSON after every turn. Empty: nothing leaves this machine.",
+      "description": "Optional: an https address (plain http only to this machine) that gets this task's row as JSON after every turn. Empty: the row is sent nowhere.",
       "default": ""
     },
     "webhookToken": {
@@ -32,7 +32,7 @@
       "type": "boolean",
       "title": "Send task names",
       "default": true,
-      "description": "Send each task's name to the webhook. Off: the board shows the task without a name."
+      "description": "Send each task's name to the webhook. Off: the webhook gets an empty name; the ledger and the Board keep it."
     }
   },
   "author": {

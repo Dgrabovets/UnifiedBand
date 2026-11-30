@@ -562,6 +562,15 @@ The owner chose the variants for stages 27 to 29 on 30 November (notes beside ti
 - [x] `/ponytail band on|off`, a type import and unused code removed
 - [x] Seen in the desktop app: the level of this project, a PowerShell test run (confirmed by the owner on 30 November)
 
+### 31. Texts that disagree with the code (S)
+
+**Problem.** Two plugin options, the `ponytail-help` and `ponytail-gain` skills and `SECURITY.md` said things the code does not do, or pointed at the original Ponytail.
+
+**Is code needed?** No. Text only, plus the version 0.8.3 so installed copies get it.
+
+- [x] Option descriptions, both skills and the webhook fields match the code; all five checks pass
+- [ ] Commit, merge and update the installed copy
+
 ## Decisions
 
 1. Project categories: option C (points), plus a page for every large project.

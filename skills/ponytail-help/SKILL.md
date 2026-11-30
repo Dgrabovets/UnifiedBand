@@ -14,35 +14,32 @@ write flag files, or persist anything.
 
 | Level | Trigger | What change |
 |-------|---------|-------------|
-| **Lite** | `/ponytail lite` | Build what was asked, name the smaller option in one line. |
-| **Full** | `/ponytail` | The smallest complete change, a check where the logic needs one, and a reply that names what was skipped and any risk. Default. |
-| **Ultra** | `/ponytail ultra` | Also questions the request and pushes back before building. |
+| **Lite** | `/unified-band:ponytail lite` | Build what was asked, name the smaller option in one line. |
+| **Full** | `/unified-band:ponytail full` | The smallest complete change, a check where the logic needs one, and a reply that names what was skipped and any risk. Default. |
+| **Ultra** | `/unified-band:ponytail ultra` | Also questions the request and pushes back before building. |
 
-Level sticks until changed or session end.
+The level belongs to the project folder, so its sessions share it. A new session, a resume or `/clear` sets it
+back to the default; a compaction keeps it.
 
 ## Skills
 
 | Skill | Trigger | What it does |
 |-------|---------|--------------|
-| **ponytail** | `/ponytail` | Lazy mode itself: least new code, clear replies that name skipped work and risks. |
-| **ponytail-review** | `/ponytail-review` | Quality review of a diff: bugs, security, load, missing tests, speed, what to cut. Each finding says what goes wrong and how to fix it. |
-| **ponytail-audit** | `/ponytail-audit` | The same quality review for the whole repo, ranked. |
-| **ponytail-debt** | `/ponytail-debt` | Harvest `shortcut:` comments into a tracked ledger. |
-| **ponytail-gain** | `/ponytail-gain` | Measured-impact scoreboard: less code, less cost, more speed. |
-| **ponytail-help** | `/ponytail-help` | This card. |
-
-In Codex CLI and the IDE extension, invoke skills with `$ponytail:ponytail`,
-`$ponytail:ponytail-review`, or `$ponytail:ponytail-help`. Claude Code and OpenCode use the
-slash-command forms above (OpenCode ships all six as slash commands).
+| **ponytail** | `/unified-band:ponytail` | Lazy mode itself: least new code, clear replies that name skipped work and risks. |
+| **ponytail-review** | `/unified-band:ponytail-review` | Quality review of a diff: bugs, security, load, missing tests, speed, what to cut. Each finding says what goes wrong and how to fix it. |
+| **ponytail-audit** | `/unified-band:ponytail-audit` | The same quality review for the whole repo, ranked. |
+| **ponytail-debt** | `/unified-band:ponytail-debt` | Harvest `shortcut:` comments into a tracked ledger. |
+| **ponytail-gain** | `/unified-band:ponytail-gain` | Measured-impact scoreboard: less code, less cost, more speed. |
+| **ponytail-help** | `/unified-band:ponytail-help` | This card. |
 
 ## Deactivate
 
-Say "stop ponytail" or "normal mode". Resume anytime with `/ponytail`.
-`/ponytail off` also works.
+Send a message that is only "stop ponytail" or "normal mode", or run `/unified-band:ponytail off`.
+Resume anytime with `/unified-band:ponytail`.
 
 ## Band (Claude Code)
 
-`/ponytail band import` adds your past Claude Code sessions (cost, agent time, tokens) to the board.
+`/unified-band:ponytail band import` adds your past Claude Code sessions (cost, agent time, tokens) to the Board.
 
 ## Configure Default Mode
 
@@ -53,22 +50,23 @@ Default mode = `full`, auto-active every session. Change it:
 export PONYTAIL_DEFAULT_MODE=ultra
 ```
 
-**Config file** (`~/.config/ponytail/config.json`, Windows: `%APPDATA%\ponytail\config.json`):
+**Config file** (`config.json` in `$XDG_CONFIG_HOME/ponytail` when that variable is set, else
+`%APPDATA%\ponytail` on Windows and `~/.config/ponytail` elsewhere):
 ```json
 { "defaultMode": "lite" }
 ```
 
 Set `"off"` to disable auto-activation on session start, activate manually
-with `/ponytail` when wanted.
+with `/unified-band:ponytail` when wanted.
 
 Resolution: env var > config file > `full`.
 
 ## Update
 
-Enable auto-update once: open `/plugin`, go to Marketplaces, pick ponytail, Enable auto-update. Claude Code then pulls new versions at startup (run `/reload-plugins` when it prompts). Manual refresh: `/plugin marketplace update ponytail` then `/reload-plugins`.
-
-If `/plugin` is not recognized, your Claude Code is out of date. Update it (`npm install -g @anthropic-ai/claude-code@latest`, or `brew upgrade claude-code`) and restart. Other hosts use their own update flow.
+This card belongs to the Unified Band plugin. Update it with `claude plugin marketplace update dgrabovets-plugins`,
+then `claude plugin update unified-band@dgrabovets-plugins`, and restart Claude Code.
 
 ## More
 
-Full docs + examples: https://github.com/DietrichGebert/ponytail
+Docs: https://github.com/Dgrabovets/UnifiedBand. The mode and its skills come from Ponytail by DietrichGebert:
+https://github.com/DietrichGebert/ponytail
