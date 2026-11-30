@@ -392,7 +392,7 @@ Status: agreed and built on 29 November (variant A, 15 seconds, refresh on enter
 - [x] Shared reading and the timer
 - [x] Age and reset on the band
 - [x] Tests, README, version 0.6.0
-- [ ] Seen in the desktop app after the update
+- [x] Seen in the desktop app after the update (30 November; the bars had unequal widths, fixed)
 
 The owner put every item that waited for a choice into scope on 29 November, with the two defects found by the README check. On 30 November the owner agreed to stages 23 and 24, chose A for the guard of stage 25 and B for stage 26.
 
