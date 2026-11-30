@@ -1,18 +1,15 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/header.svg"><img src="docs/images/header-light.svg" alt="Unified Band" width="100%"></picture></p>
 
-<h1 align="center">Unified Band</h1>
+# Unified Band
 
-<p align="center">
-  <b>One Claude Code plugin instead of many</b>: one band above the prompt, <a href="https://github.com/DietrichGebert/PonyTail">Ponytail</a> and a model router built in,<br>
-  and a local Board that shows where your time, tokens and money went.
-</p>
+[![CI](https://github.com/Dgrabovets/UnifiedBand/actions/workflows/ci.yml/badge.svg)](https://github.com/Dgrabovets/UnifiedBand/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Dgrabovets/UnifiedBand/actions/workflows/codeql.yml/badge.svg)](https://github.com/Dgrabovets/UnifiedBand/actions/workflows/codeql.yml)
+![Claude Code](https://img.shields.io/badge/Claude_Code-mod-4a5260?logo=claude&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-4a5260?logo=typescript&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-18%2B-4a5260?logo=nodedotjs&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-4a5260)](LICENSE)
 
-<p align="center">
-  <a href="https://github.com/Dgrabovets/UnifiedBand/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Dgrabovets/UnifiedBand/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-4a5260.svg"></a>
-  <img alt="Claude Code mod" src="https://img.shields.io/badge/Claude%20Code-mod-4a5260">
-  <img alt="Data stays local" src="https://img.shields.io/badge/data-stays%20local-4a5260">
-</p>
+One Claude Code plugin instead of many: one band above the prompt, [Ponytail](https://github.com/DietrichGebert/PonyTail) and a model router built in, and a local Board that shows where your time, tokens and money went.
 
 https://github.com/user-attachments/assets/40551ca7-c7c2-45c9-89ec-5814b86ea253
 
@@ -20,7 +17,7 @@ https://github.com/user-attachments/assets/40551ca7-c7c2-45c9-89ec-5814b86ea253
 
 One install covers what usually takes a status line, a usage tracker, a lean code plugin, a model router and a session dashboard.
 
-<p align="center"><img src="docs/images/diagram-parts.svg" alt="Unified Band holds four parts: the band (meters, controls), Ponytail (3 levels, 6 skills), the model router (4 workers, guard and judge) and the Board (usage, exports)" width="520"></p>
+<p align="center"><img src="docs/images/diagram-parts.png" alt="Unified Band holds four parts: the band (meters, controls), Ponytail (3 levels, 6 skills), the model router (4 workers, guard and judge) and the Board (usage, exports)" width="520"></p>
 
 | Part | What it does |
 | --- | --- |
@@ -75,7 +72,7 @@ A message that is only `stop ponytail` or `normal mode` switches it off. [All co
 
 ## Model router
 
-<p align="center"><img src="docs/images/diagram-router.svg" alt="The router checks whether to route your prompt, classifies it, asks the optional Haiku judge when unsure, and orders a worker agent only when that is cheaper and safe or you named it with #model=; otherwise the prompt stays on your model" width="100%"></p>
+<p align="center"><img src="docs/images/diagram-router.png" alt="The router checks whether to route your prompt, classifies it, asks the optional Haiku judge when unsure, and orders a worker agent only when that is cheaper and safe or you named it with #model=; otherwise the prompt stays on your model" width="100%"></p>
 
 The router never changes your session's model. On its own it only hands a prompt to a worker that is cheaper than that model.
 
@@ -112,7 +109,7 @@ It also covers projects, reuse, plans, reviews and audits, and exports to PDF, M
 
 ## Your data
 
-<p align="center"><img src="docs/images/diagram-data.svg" alt="The band writes task rows to a ledger and a journal, and the router writes its decisions to a log, all on your machine; a task row goes to your webhook and unclear prompt text to the Haiku judge only if you switch them on" width="100%"></p>
+<p align="center"><img src="docs/images/diagram-data.png" alt="The band writes task rows to a ledger and a journal, and the router writes its decisions to a log, all on your machine; a task row goes to your webhook and unclear prompt text to the Haiku judge only if you switch them on" width="100%"></p>
 
 What the mod records stays on your machine unless you set a webhook URL in the plugin options. The optional judge sends part of an unclear prompt to Haiku through your own session. The router saves prompt text only for a prompt you tag with `#label=`.
 
@@ -155,6 +152,6 @@ The mode, skills, hooks, task tracking and board come from [Ponytail](https://gi
 
 The model router (classifier, hooks, worker agents, the routing and planning skills, `/route` and `/route-status`) comes from [auto-model-router](https://github.com/IuriiTurok/auto-model-router) 0.9.2 by iuriiturok (MIT, see `LICENSE-ROUTER`). Changes: the Python hooks are rewritten in Node, the workers and skills are named `unified-band:...`, and the report tooling is left out (see [Compared with the original](docs/router.md#compared-with-the-original)).
 
-## Licence
+## License
 
 [MIT](LICENSE).

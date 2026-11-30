@@ -2,7 +2,7 @@
 
 Back to the [README](../README.md#your-data).
 
-<p align="center"><img src="images/diagram-data.svg" alt="What the mod writes on your machine, and what leaves it only if you switch it on" width="100%"></p>
+<p align="center"><img src="images/diagram-data.png" alt="What the mod writes on your machine, and what leaves it only if you switch it on" width="100%"></p>
 
 The Board's own data is under `~/.config/ponytail/band` (`$XDG_CONFIG_HOME/ponytail/band` when that variable is set), and the router's log under `~/.claude/cache/router`. None of it leaves your machine unless you set a webhook URL in the plugin options. The optional Haiku judge sends part of an unclear prompt to Haiku through your own session. See [SECURITY.md](../SECURITY.md).
 
