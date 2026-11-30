@@ -39,11 +39,6 @@ node scripts/smoke-board.mjs out.html
 - The Board page is one generated HTML file. Its script lives in strings inside the TypeScript files, so avoid backticks, `${` and backslashes inside those strings.
 - Never write a file by reading it, changing the text and writing it back without checking that the read worked: a failed read must not turn into an overwrite.
 
-## Pictures
-
-- The Board screenshots, the animated picture (`docs/demo.webp`) and the video come from invented data, so no real project names appear in them. `DEMO=1 node scripts/smoke-board.mjs out.html` builds that demo page. The pictures were taken from it with headless Chrome and the video was made with [Remotion](https://www.remotion.dev). The two pictures of the band are screenshots from Claude Desktop, also with invented figures. This tooling is not part of the repository.
-- The three diagrams are drawn with [Archify](https://github.com/tt-a1i/archify) from the JSON files in `docs/diagrams`. The PNG files in `docs/images` are its exports, restyled like the other diagrams of the project theme: the dark colors on a rounded black card with the project name, a title and a legend, rendered with JetBrains Mono and IBM Plex Sans. The same picture serves both GitHub themes. The scripts that restyle and render them are not part of the repository.
-
 ## Licence
 
 By contributing you agree that your changes are released under the MIT licence in `LICENSE`. `LICENSE-PONYTAIL` covers the code carried over from Ponytail and `LICENSE-ROUTER` the model router carried over from auto-model-router.
