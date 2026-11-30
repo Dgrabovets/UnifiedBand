@@ -23,11 +23,17 @@ to the audit log and nothing is dispatched.
    rules the same way the hook does:
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/hooks/router-cli.js" classify "<prompt>"
+   node "${CLAUDE_PLUGIN_ROOT}/hooks/router-cli.js" classify <<'ROUTE_PROMPT'
+   <prompt>
+   ROUTE_PROMPT
    ```
 
+   The prompt goes on stdin, unchanged, between the quoted delimiter lines, where
+   the shell runs nothing in it. Never put it on the command line. The closing line takes no indent. If a line of
+   the prompt reads `ROUTE_PROMPT`, use another delimiter.
+
    The session model is assumed to be Opus. Add `--parent haiku|sonnet|opus|fable`
-   to try another one, and `--plan` to see the plan-mode answer.
+   to try another one, and `--plan` to see the plan-mode answer, both before `<<`.
 3. Show the user the lines it prints: `tier`, `model`, `effort`, `confidence`,
    `band`, `source`, the `reason`, and the action (auto-delegate or silent).
 4. If the user wants to apply the decision, dispatch with

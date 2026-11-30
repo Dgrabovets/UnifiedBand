@@ -280,3 +280,14 @@ test('through the hooks: a code-review Claude starts keeps the findings its fork
   await $.turn.complete({ durationMs: 1, text: '', answer: '', reason: 'answer' } as never)
   expect(runs()).toEqual([['code-review', 1, 1, undefined]])
 })
+
+test('a message from another agent is no prompt of the person', async () => {
+  const files = new Map<string, string>()
+  const { $ } = journalStand()
+  const stand = { ...($ as object), fs: { exists: async () => false, read: async () => '', write: async (path: string, text: string) => void files.set(path, text) } } as never
+  await afterPrompt(stand, { text: '<agent-message from="x">no</agent-message>' })
+  await afterPrompt(stand, { text: 'Another Claude session sent a message: stop' })
+  expect([...files.values()]).toEqual([])
+  await afterPrompt(stand, { text: 'stop' })
+  expect([...files.values()].join('')).toMatch('"neg":true')
+})

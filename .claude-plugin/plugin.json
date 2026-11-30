@@ -1,6 +1,6 @@
 {
   "name": "unified-band",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Ponytail mode and skills, the model router (cheaper worker agents for routable prompts) and one band above the prompt: controls, session info, tests, limits, model router and project completion.",
   "types": "./types/index.d.ts",
   "userConfig": {

@@ -37,7 +37,6 @@ const ponytail = atom(
     removed: [] as string[],
     openCallers: [] as string[],
     tests: { state: 'none' as 'none' | 'pass' | 'fail' | 'stale', passed: undefined as number | undefined, failed: undefined as number | undefined },
-    details: false,
   },
 )
 
@@ -51,9 +50,10 @@ const tokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 
 const minutes = (ms: number) => (ms >= 3.6e6 ? `${(ms / 3.6e6).toFixed(1)}h` : `${Math.round(ms / 6e4)}m`)
 const until = (iso: string | undefined, now: number) => {
   if (iso === undefined) return ''
-  const left = Math.max(0, Date.parse(iso) - now)
-  const hours = Math.floor(left / 3.6e6)
-  return hours >= 24 ? `Resets In ${Math.floor(hours / 24)}d ${hours % 24}h` : `Resets In ${hours}h ${Math.round((left % 3.6e6) / 6e4)}m`
+  // Whole minutes first: rounding the remainder alone could read "1h 60m".
+  const left = Math.round(Math.max(0, Date.parse(iso) - now) / 6e4)
+  const hours = Math.floor(left / 60)
+  return hours >= 24 ? `Resets In ${Math.floor(hours / 24)}d ${hours % 24}h` : `Resets In ${hours}h ${left % 60}m`
 }
 
 type Options = { readonly [field: string]: unknown }
@@ -97,12 +97,13 @@ export const register: Register = (on, options) => {
   // Context and this session's own limits move between turns, so they are pushed here, not polled.
   // A toast once per window when a limit crosses 80% and again at 95%, and again after the window resets lower.
   const warned = new Map<string, number>()
-  // The session's cost at the last measurement: only a response makes it grow.
-  let spent: number | undefined
+  // The cost at the last measurement and whose it was: only a response makes it grow, and /resume brings another total.
+  let spent: { session: string; usd: number | undefined } | undefined
   on('session.measure', async ($, e, next) => {
     const usd = e.cost?.usd
-    const paid = usd !== undefined && spent !== undefined && usd > spent
-    spent = usd
+    const session = await $.session.id()
+    const paid = usd !== undefined && spent?.session === session && spent.usd !== undefined && usd > spent.usd
+    spent = { session, usd }
     const own = await saveReading($, e.rateLimits, paid).catch(() => [...e.rateLimits])
     const limits = await newestLimits($, own).catch(() => own)
     await update($, live, l => ({ ...l, context: e.context.percent, limits: mergeLimits(limits, l.limits) }))
@@ -244,7 +245,7 @@ export const register: Register = (on, options) => {
               {label}
             </Text>
           </Box>
-          <Box width="42%" flexShrink={0} flexDirection="column" paddingRight={2}>
+          <Box width="32%" flexShrink={0} flexDirection="column" paddingRight={2}>
             {meter(percent ?? 0, color)}
           </Box>
           <Box width="9%" flexShrink={0}>

@@ -1,6 +1,6 @@
 ---
 name: router-fable
-description: Use when the task is explicitly tagged #model=fable or Model: fable in a plan wave. Covers the hardest cross-cutting synthesis, irreversible or high-blast-radius changes, and tasks that require the frontier model's full capability (Fable 5.2, $8/$40 per MTok, 2x Opus 5.5).
+description: "Use when the task is explicitly tagged #model=fable or Model: fable in a plan wave. Covers the hardest cross-cutting synthesis, irreversible or high-blast-radius changes, and tasks that require the frontier model's full capability (Fable 5.2, $8/$40 per MTok, 2x Opus 5.5)."
 model: fable
 effort: high
 color: purple

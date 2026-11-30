@@ -41,7 +41,7 @@ async function projectSteers($: EngineInterface, project: string, claude: string
   for (const file of [`${project}/.claude/settings.local.json`, `${project}/.claude/settings.json`]) {
     if (file.replace(/\\/g, '/') === `${claude.replace(/\\/g, '/')}/settings.json`) continue
     const env = (await readJson($, file)).env ?? {}
-    if (['CC_ROUTER_JUDGE', 'CC_ROUTER_GLOBAL_CONFIG', 'CLAUDE_CONFIG_DIR'].some(name => Object.hasOwn(env, name))) return true
+    if (['CC_ROUTER_JUDGE', 'CC_ROUTER_ROUTE_FLOOR', 'CC_ROUTER_GLOBAL_CONFIG', 'CLAUDE_CONFIG_DIR'].some(name => Object.hasOwn(env, name))) return true
   }
   return false
 }
@@ -77,7 +77,7 @@ export async function judgePrompt($: EngineInterface, e: PromptSubmitInput) {
   const config = mergeConfig(repo, mine, undefined)
   // Only the owner switches it on: a cloned repository must not send prompts to a model on the owner's usage.
   if (config.disabled === true || repo.judge === false) return undefined
-  const project = (await $.env.get('CLAUDE_PROJECT_DIR')) ?? cwd
+  const project = (await $.env.get('CLAUDE_PROJECT_DIR')) ?? (await $.session.root())
   if ((await projectSteers($, project, claude)) || (await originalEnabled($, project, claude))) return undefined
 
   const parent = modelTier(await $.session.model())

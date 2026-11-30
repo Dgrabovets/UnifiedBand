@@ -59,9 +59,10 @@ const world = (on: any) => {
   const files = new Map<string, string>()
   const seen = { lists: 0 }
   const disk = { isReadOnly: false }
+  const session = { id: 'abcdef12-3456' }
   const clock = mock.clock(on, { now: NOW })
   on('env.get', (_: unknown, e: { name: string }) => ({ value: e.name === 'XDG_CONFIG_HOME' ? '/cfg' : undefined }))
-  on('session.id', () => ({ value: 'abcdef12-3456' }))
+  on('session.id', () => ({ value: session.id }))
   on('fs.list', () => {
     seen.lists += 1
     return { value: [...files.keys()].map(name => ({ name, kind: 'file', size: 1, mtimeMs: 0 })) }
@@ -78,7 +79,7 @@ const world = (on: any) => {
   on('session.end', (_: unknown, e: { sessionId: string }) => ({ sessionId: e.sessionId }))
   on('session.attach', (_: unknown, e: { clientId: string }) => ({ clientId: e.clientId }))
   on('prompt.edit', (_: unknown, e: { text: string; cursor: number }) => ({ text: e.text, cursor: e.cursor }))
-  return { files, clock, seen, disk }
+  return { files, clock, seen, disk, session }
 }
 
 const START = { cwd: '/p', surface: 'desktop', isInteractive: true } as const
@@ -239,5 +240,30 @@ test('figures another session file already holds are not news until a response i
 
   await $.session.measure(measured([WEEK], ['cost'], 4))
   expect(await ui.find({ type: 'Text', text: /· 0m Ago/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('after /resume the old figures of the other session are not dated as new', async ($, on) => {
+  const { files, session } = world(on)
+  files.set('limits-before.json', JSON.stringify({ at: NOW - 60 * MIN, limits: [WEEK] }))
+  const ui = await $.ui.mount(BAND)
+  await $.session.measure(measured([WEEK], ['cost'], 1))
+  // The resumed session has spent more, but nothing was paid for since the switch.
+  session.id = 'fedcba98-7654'
+  await $.session.measure(measured([WEEK], ['cost'], 9))
+  expect(files.has('limits-fedcba98.json')).toBe(false)
+  await $.session.measure(measured([WEEK], ['cost'], 10))
+  expect(files.has('limits-fedcba98.json')).toBe(true)
+  await ui.unmount()
+})
+
+test('a countdown never reads 60 minutes', async ($, on) => {
+  const { files, clock } = world(on)
+  await $.session.start(START)
+  const ui = await $.ui.mount(BAND)
+  // At the first tick 119 minutes and 55 seconds are left.
+  files.set('limits-b.json', reading(NOW, 55, NOW + 120 * MIN + 10000))
+  await clock.advance(15000)
+  expect(await ui.find({ type: 'Text', text: /Resets In 2h 0m/ })).toBeDefined()
   await ui.unmount()
 })

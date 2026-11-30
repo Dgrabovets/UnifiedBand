@@ -3,7 +3,7 @@
 //
 // Ported from commands/route.md and commands/route-status.md of auto-model-router 0.9.2
 // (MIT, iuriiturok, see LICENSE-ROUTER). Nothing here writes to the audit log.
-//   router-cli.js classify [--parent haiku|sonnet|opus|fable] [--plan] <prompt>
+//   router-cli.js classify [--parent haiku|sonnet|opus|fable] [--plan] [<prompt>, else stdin]
 //   router-cli.js last [count]
 //   router-cli.js status
 
@@ -29,7 +29,9 @@ async function classify(args) {
   const parent = parentAt >= 0 ? args.splice(parentAt, 2)[1] : core.DEFAULT_PARENT_MODEL;
   const planAt = args.indexOf('--plan');
   const planMode = planAt >= 0 && args.splice(planAt, 1).length === 1;
-  const [prompt] = core.splitLabel(core.pyStrip(args.join(' ')));
+  // The route skill sends the prompt on stdin, where no shell runs what it holds.
+  const text = args.length || process.stdin.isTTY ? args.join(' ') : fs.readFileSync(0, 'utf8');
+  const [prompt] = core.splitLabel(core.pyStrip(text));
   const deps = { now: io.now, sha: io.sha, id: io.newId, budgetGate: () => false };
   if (!Object.hasOwn(core.TIER_RANK, parent)) return console.log(`Unknown parent model "${parent}": use haiku, sonnet, opus or fable.`);
   if (core.gate(prompt, deps)[0]) return console.log('Skipped: the router ignores this prompt (empty, too short, #noshift, a goal turn or a harness event).');
@@ -75,7 +77,7 @@ function status() {
 const [command, ...args] = process.argv.slice(2);
 const run = { classify, last, status }[command];
 if (!run) {
-  console.log('Usage: router-cli.js classify [--parent haiku|sonnet|opus|fable] [--plan] <prompt> | last [count] | status');
+  console.log('Usage: router-cli.js classify [--parent haiku|sonnet|opus|fable] [--plan] [<prompt>, else stdin] | last [count] | status');
   process.exit(1);
 }
 Promise.resolve(run(args)).catch(e => {

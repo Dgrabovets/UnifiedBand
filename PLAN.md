@@ -536,6 +536,31 @@ The owner chose the variants for stages 27 to 29 on 30 November (notes beside ti
 - [x] By source on the Board
 - [x] Seen in a live session (confirmed by the owner on 30 November)
 
+### 30. Audit and review fixes (M)
+
+**Problem.** An audit and a review found defects in the router, the band and the Board. The worst: a message from a subagent or another session counted as a typed prompt, so a report quoting `#model=fable` ordered a Fable worker.
+
+**Is code needed?** Yes. The owner asked on 30 November to fix all findings and merge.
+
+**Decisions.**
+
+- Messages from agents, other sessions and CI monitors are harness events: not routed, judged, labelled, journaled as a prompt or used as a task name.
+- A global `"disabled": true` holds over a project file. `CC_ROUTER_ROUTE_FLOOR` in a project's settings also switches the judge off, and those settings are read at the session's root.
+- `/ponytail band on|off` is removed: nothing read its flag. `/ponytail band import` stays.
+- The band shows the level of its own project. A test run counts only where a command starts, in the Bash or PowerShell tool, in the foreground.
+- "Did it lead to edits?" leaves agent runs out. The weekly forecast fits the latest window only. Days are stepped on the calendar.
+- Support for other hosts stays as it is.
+
+**Testing.** Each fix has a test in the plugin tests, `router-edge.mjs` or `repair-check.mjs`.
+
+- [x] Agent and session messages (router, guard, labels, judge, journal, task name)
+- [x] Judge: session root, route floor; global `disabled`
+- [x] Board: edits share, hidden names, weekly forecast, clock changes
+- [x] Band: remembered cost per session, countdown, Tests card, project level
+- [x] Router: file path time, old Agent marks, `/route` input, agent description
+- [x] `/ponytail band on|off`, a type import and unused code removed
+- [ ] Seen in the desktop app: the level of this project, a PowerShell test run
+
 ## Decisions
 
 1. Project categories: option C (points), plus a page for every large project.

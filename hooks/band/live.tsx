@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Timer, TurnCompleteInput } from 'claude-code'
 
 import type { Band, Live } from '../../types'
+import { isHarnessEvent } from '../router-core.mjs'
 import { NEGATIVE, RESULT, baseName, logEvent, routerLogPath } from './events'
 import { mergeLimits, newestLimits } from './limits'
 
@@ -33,8 +34,6 @@ async function readRouter($: EngineInterface): Promise<Live['router']> {
     .filter(r => r.session_id === id && r.decision)
   const last = rows[rows.length - 1]
   return {
-    total: rows.length,
-    routed: rows.filter(r => r.outcome !== 'silent' && r.outcome !== 'shadow').length,
     last: last && {
       // A short follow-up picks no model: it stays on the session's.
       model: String(last.decision?.model || last.decision?.parent || ''),
@@ -200,7 +199,8 @@ export async function afterPrompt($: EngineInterface, e: { text: string }) {
   const command = /^[/$]([\w:-]+)(?=\s|$)/.exec(text)?.[1]
   // A typed /code-review is counted by its command hook alone: counted here too, it would show up again a turn later.
   if (command && command !== 'code-review') noteReview(command)
-  if (text === '' || text.startsWith('/')) return
+  // A message from an agent, another session or the harness is nobody's push back.
+  if (text === '' || text.startsWith('/') || isHarnessEvent(text)) return
   const words = text.split(/\s+/).length
   await logEvent($, { t: 'prompt', ...(await where($)), words, neg: words <= 6 && NEGATIVE.test(text) })
 }
@@ -217,7 +217,6 @@ export async function afterTurn($: EngineInterface, e: TurnCompleteInput, option
   const total = u ? u.input + u.cacheRead + u.cacheWrite : 0
   const cache = total > 0 && u ? Math.round((u.cacheRead / total) * 100) : tailCache
   const at = await $.clock.now()
-  await update($, live, l => ({ ...l, lastTurn: { ms: e.durationMs, cache, at } }))
 
   const l = await read($, live)
   const w = { session: b.session, project: baseName(l.root), root: l.root, ts: at }

@@ -177,6 +177,7 @@ const sessionsDir = () => path.join(cacheDir(), 'sessions');
 // The id names a file, so keep it to plain characters.
 const sessionFile = id => path.join(sessionsDir(), String(id).replace(/[^\w.-]/g, '_') + '.json');
 const sessionRead = id => readJson(sessionFile(id));
+const marksDir = () => path.join(cacheDir(), 'agent-marks');
 
 function sessionWrite(id, state) {
   try {
@@ -185,17 +186,20 @@ function sessionWrite(id, state) {
   } catch (e) {}
 }
 
-// Count one more turn of the session, pruning session files older than 24 hours. 0 when the disk fails.
+// Count one more turn of the session. Session files and Agent start marks older than 24 hours are pruned: a call that
+// was refused or cut off leaves its mark behind. 0 when the disk fails.
 function sessionBump(id) {
   try {
     fs.mkdirSync(sessionsDir(), { recursive: true });
     const cutoff = Date.now() - 24 * 3600 * 1000;
-    for (const name of fs.readdirSync(sessionsDir())) {
-      if (!name.endsWith('.json')) continue;
-      try {
-        const file = path.join(sessionsDir(), name);
-        if (fs.statSync(file).mtimeMs < cutoff) fs.unlinkSync(file);
-      } catch (e) {}
+    for (const [dir, end] of [[sessionsDir(), '.json'], [marksDir(), '.ts']]) {
+      for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+        if (!name.endsWith(end)) continue;
+        try {
+          const file = path.join(dir, name);
+          if (fs.statSync(file).mtimeMs < cutoff) fs.unlinkSync(file);
+        } catch (e) {}
+      }
     }
     const state = sessionRead(id);
     const turns = (Number.isFinite(Number(state.turns)) ? Math.trunc(Number(state.turns)) : 0) + 1;
@@ -272,6 +276,7 @@ module.exports = {
   findProjectConfig,
   globalConfigPath,
   labelsFile,
+  marksDir,
   newId,
   now,
   originalEnabled,
