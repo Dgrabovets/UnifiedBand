@@ -42,7 +42,7 @@ node scripts/smoke-board.mjs out.html
 ## Pictures
 
 - The Board screenshots, the animated picture (`docs/demo.webp`) and the video come from invented data, so no real project names appear in them. `DEMO=1 node scripts/smoke-board.mjs out.html` builds that demo page. The pictures were taken from it with headless Chrome and the video was made with [Remotion](https://www.remotion.dev). The two pictures of the band are screenshots from Claude Desktop, also with invented figures. This tooling is not part of the repository.
-- The three diagrams are drawn with [Archify](https://github.com/tt-a1i/archify) from the JSON files in `docs/diagrams`. The SVG files in `docs/images` are its exports, recoloured to the project's silver theme and trimmed at the top and bottom. The recolour script is not part of the repository.
+- The three diagrams are drawn with [Archify](https://github.com/tt-a1i/archify) from the JSON files in `docs/diagrams`. The SVG files in `docs/images` are its exports, recoloured to the project's silver theme, with no background, and trimmed at the top and bottom. The recolour script is not part of the repository.
 
 ## Licence
 
