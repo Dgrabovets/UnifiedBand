@@ -479,7 +479,8 @@ The owner put every item that waited for a choice into scope on 29 November, wit
 - [x] Haiku judge (not tried with a real model call)
 - [x] More languages (word lists not reviewed by a native speaker; no traditional Chinese)
 - [x] Seen in a live session: the question before a dearer worker (confirmed by the owner on 30 November)
-- [ ] Seen in a live session: one judged prompt, one labelled prompt
+- [x] A labelled prompt saved by the installed mod (30 November, a headless run with its own folders)
+- [x] Seen in a live session: one judged prompt (30 November in the desktop app: Haiku judged, a Haiku worker was ordered and started)
 
 The owner chose the variants for stages 27 to 29 on 30 November (notes beside titles; the plan in a pane; every review counted). The specs below were written and built the same day and wait for the owner's look.
 
@@ -559,7 +560,7 @@ The owner chose the variants for stages 27 to 29 on 30 November (notes beside ti
 - [x] Band: remembered cost per session, countdown, Tests card, project level
 - [x] Router: file path time, old Agent marks, `/route` input, agent description
 - [x] `/ponytail band on|off`, a type import and unused code removed
-- [ ] Seen in the desktop app: the level of this project, a PowerShell test run
+- [x] Seen in the desktop app: the level of this project, a PowerShell test run (confirmed by the owner on 30 November)
 
 ## Decisions
 
