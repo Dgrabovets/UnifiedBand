@@ -3,7 +3,7 @@
 // It also checks the prices: the import's table against the Board's, and what a reply's cache writes cost.
 // Needs only Node, 22.18 or later (it loads a .ts file). Usage: node scripts/repair-check.mjs
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -28,6 +28,12 @@ const before = [CSV_HEADER, hole, row('aaaaaaaa-2', 'kept', 'claude-haiku-5-5'),
 const expected = before.replace(hole, `${hole}claude-opus-5-5`)
 const file = join(ledger, 'demo-aaaaaaaa.csv')
 writeFileSync(file, before)
+const oldReading = join(ledger, 'limits-old.json')
+const newReading = join(ledger, 'limits-new.json')
+writeFileSync(oldReading, '{}')
+writeFileSync(newReading, '{}')
+const nineDaysAgo = new Date(Date.now() - 9 * 86400000)
+utimesSync(oldReading, nineDaysAgo, nineDaysAgo)
 
 const env = { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_CONFIG_DIR: join(work, 'claude'), XDG_CONFIG_HOME: join(work, 'xdg') }
 const hooks = JSON.parse(readFileSync(join(ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks
@@ -43,7 +49,9 @@ check('the hook returns at once and prints nothing', started.status === 0 && Str
 // The repair itself runs detached: wait for it.
 for (let i = 0; i < 100 && readFileSync(file, 'utf8') !== expected; i++) await new Promise(done => setTimeout(done, 100))
 check('only the empty model with a transcript is filled', readFileSync(file, 'utf8') === expected)
-check('no temporary file is left', readdirSync(ledger).join() === 'demo-aaaaaaaa.csv')
+const kept = readdirSync(ledger).filter(f => f.startsWith('limits-'))
+check('a limit reading older than eight days is removed, a new one stays', String(kept) === 'limits-new.json', String(kept))
+check('no temporary file is left', readdirSync(ledger).filter(f => !f.startsWith('limits-')).join() === 'demo-aaaaaaaa.csv')
 const again = spawnSync(process.execPath, [join(ROOT, 'hooks', 'ponytail-band-import.js'), '--repair'], { env, timeout: 20000 })
 check('a second run changes nothing', again.status === 0 && readFileSync(file, 'utf8') === expected, String(again.stdout).trim())
 const none = spawnSync(hook.command, { shell: true, env: { ...env, XDG_CONFIG_HOME: join(work, 'nothing') }, input: '{}', timeout: 5000 })

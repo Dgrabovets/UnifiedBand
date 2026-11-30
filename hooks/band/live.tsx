@@ -1,8 +1,9 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, TurnCompleteInput } from 'claude-code'
+import type { EngineInterface, Timer, TurnCompleteInput } from 'claude-code'
 
 import type { Band, Live } from '../../types'
 import { NEGATIVE, RESULT, baseName, logEvent, routerLogPath } from './events'
+import { mergeLimits, newestLimits } from './limits'
 
 type Options = { readonly [field: string]: unknown }
 
@@ -46,6 +47,37 @@ async function readRouter($: EngineInterface): Promise<Live['router']> {
   }
 }
 
+// Rereads only the shared limit readings: no git command and no router log, so it can run often.
+export async function syncLimits($: EngineInterface) {
+  const found = await newestLimits($, [])
+  const checkedAt = await $.clock.now()
+  // Merged inside the update, so a measurement that lands meanwhile is not overwritten.
+  await update($, live, l => ({ ...l, limits: mergeLimits(l.limits, found), checkedAt }))
+}
+
+const TICK_MS = 15000
+let timer: Timer | undefined
+
+// An idle session hears nothing from the engine, so the readings are reread on a timer.
+// session.start runs again after a hot reload, and one timer is enough.
+export function startTicking($: EngineInterface) {
+  timer?.cancel()
+  timer = $.clock.every(TICK_MS, () => void syncLimits($).catch(() => undefined))
+}
+
+export const stopTicking = () => timer?.cancel()
+
+const TYPING_GAP_MS = 5000
+let typed = -Infinity
+
+// The first keystroke after a pause refreshes the limits.
+export async function syncOnTyping($: EngineInterface) {
+  const now = await $.clock.now()
+  if (now - typed < TYPING_GAP_MS) return
+  typed = now
+  await syncLimits($)
+}
+
 // Pulls everything this band shows that is not Ponytail's: branch, usage, context and the checklist.
 export async function refresh($: EngineInterface, options: Options) {
   const usage = await $.session.usage().catch(() => undefined)
@@ -58,13 +90,15 @@ export async function refresh($: EngineInterface, options: Options) {
   const done = boxes.filter(b => /x/i.test(b)).length
   const prompts = await $.session.turns().catch(() => 0)
   const router = await readRouter($)
+  const own = usage?.rateLimits ?? []
+  const limits = await newestLimits($, own).catch(() => own)
   await update($, live, l => ({
     ...l,
     router,
     branch: git?.exitCode === 0 ? git.stdout.trim() : '',
     root,
     context: usage?.context.percent,
-    limits: usage?.rateLimits ?? [],
+    limits: mergeLimits(limits, l.limits),
     tasks: boxes.length > 0 ? { done, total: boxes.length } : null,
     startedAt: usage?.startedAt,
     prompts,
@@ -112,8 +146,10 @@ export async function afterTurn($: EngineInterface, e: TurnCompleteInput, option
 
   const l = await read($, live)
   const w = { session: b.session, project: baseName(l.root), root: l.root, ts: at }
-  const five = l.limits.find(x => x.kind === 'five_hour')
-  const seven = l.limits.find(x => x.kind === 'seven_day')
+  // The journal keeps what this session's own responses reported, never another session's reading.
+  const own = (await $.session.usage().catch(() => undefined))?.rateLimits ?? []
+  const five = own.find(x => x.kind === 'five_hour')
+  const seven = own.find(x => x.kind === 'seven_day')
   const hit = RESULT.exec(e.text ?? '')
   const kind = hit ? hit[1] : pendingRun
   await logEvent($, {

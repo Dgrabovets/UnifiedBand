@@ -349,42 +349,50 @@ Status: built on 29 November, on the owner's request, and released in 0.5.0.
 
 ### 22. The band's figures stay current (M)
 
-Status: proposed, waits for the owner's yes.
+Status: agreed and built on 29 November (variant A, 15 seconds, refresh on entering, on typing and on sending).
 
 **Problem.** The band redraws its figures only when the session sends a request. In an idle session the limits grow old, so the owner opens Claude's own usage view to see them.
 
 **Is code needed?** Yes. The engine reports the limits of the session's last response only, and nothing redraws the band on a timer.
 
-**Solution.** A timer refreshes the band once a minute, with no model call. The limits shown are the newest reading any local session has seen, with its age. A reading whose window has reset shows as reset.
+**Solution.** A timer refreshes the band every 15 seconds, with no model call and no network. The band also refreshes when a prompt is sent, on typing and on entering the session. The limits shown are the newest reading any local session has seen, with its age. A reading whose window has reset shows as reset.
 
 **Stories.**
 
 1. As the owner, I want the limits to move while my session is idle, so I do not open another view.
-2. As a user, I want to see how old a limit figure is, so I know when to trust it.
-3. As a user, I want a limit past its reset time not to show its old percentage.
-4. As a user with several sessions, I want each band to show the newest figure of all of them.
+2. As the owner, I want fresh figures when I come back to a session and start typing.
+3. As a user, I want to see how old a limit figure is, so I know when to trust it.
+4. As a user, I want a limit past its reset time not to show its old percentage.
+5. As a user with several sessions, I want each band to show the newest figure of all of them.
 
 **Implementation decisions.**
 
-- One timer per process, started at session start and cancelled at session end. A hot reload leaves exactly one. It redraws times and countdowns and rereads the newest limits.
-- Each session writes its own small file in the ledger folder: its limit reading and the reading's time, so two sessions never write the same file. The band takes the newest reading across the files and removes old ones. A file that cannot be read is skipped.
+- One timer per process. A hot reload stops the old one (the engine does this). It is cancelled when the session ends, except on `/clear` and `/resume`, after which no new session start arrives, so the timer stays.
+- The engine allows one hook per event without a matcher in a module, so the timer starts and stops in the tracker's session hooks.
+- The timer rereads only the shared readings and redraws ages and countdowns. It runs no git command and reads no router log.
+- Each session writes its own small file in the ledger folder: its limit readings and their time, so two sessions never write the same file. A reading is saved when the engine measures the session and it is news: the session's cost grew since the last measurement, or a figure is in no session's file. A dropped window, a compaction or a `/clear` alone leaves the old time. The band takes the newest reading of each limit across the files. A file that cannot be read is skipped.
+- The journal keeps what the session's own responses reported, as before: another session's reading never lands in its history.
+- Readings are shared whatever account a session uses; the README names this limit.
+- The engine's file calls cannot delete, so the start-up script removes reading files older than eight days.
+- Typing refreshes at most once every five seconds. No keystroke or prompt waits for the files.
 - Context and cost change only with the session's own requests and stay as they are.
 
-**Open question (the owner's choice).** Usage outside this machine (the web, a phone) does not reach a local session until it sends a request.
+**Events, checked in the desktop app (29 November)** with a throwaway mod that logged event names. Opening the session raises an attach event, followed at once by a drawing of the band; leaving it raises a detach event. Typing raises an edit event, although the API types describe the desktop app as a host without a prompt box. A timer keeps running while nothing is attached, and while the app is attached a state change from it redraws the band with no request.
 
-- A. Local sessions only, as above: no network, no credential. Recommended first.
-- B. A, plus asking Anthropic's usage address every few minutes with the session's credential, through the engine, which never shows it to the mod. As current as Claude's own view. The address is not documented, so it can change without notice; off unless switched on. Needs one test call with the owner's yes before it is built.
+**Choice made earlier.** Local sessions only. Asking Anthropic's usage address with the session's credential (variant B) was not chosen. Usage outside this machine reaches the band only after a local session sends a request.
 
-**Testing decisions.** What a person sees, through `claude plugin test` with a stand-in `$`: the newest reading across sessions wins, a reset window shows as reset, the timer redraws the band with no new request, and a reload leaves one timer.
+**Testing decisions.** What a person sees, through `claude plugin test` with a stand-in `$` and a mocked clock: the newest reading across sessions wins, a reset window shows as reset, the timer redraws the band with no new request, `/clear` keeps the timer and the end of the session stops it.
 
-**Out of scope.** A shorter interval than a minute, limit history, changes to the Board.
+**Out of scope.** Variant B, limit history, changes to the Board.
 
 **Work.**
 
-- [ ] The owner picks A or B
-- [ ] Shared reading and the timer
-- [ ] Age and reset on the band
-- [ ] Tests, README, version 0.6.0
+- [x] The owner picks A or B
+- [x] Check which events fire in the desktop app, then the owner picks the interval and the triggers
+- [x] Shared reading and the timer
+- [x] Age and reset on the band
+- [x] Tests, README, version 0.6.0
+- [ ] Seen in the desktop app after the update
 
 ### Waiting for the owner's choice
 

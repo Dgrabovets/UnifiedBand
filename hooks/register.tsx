@@ -1,9 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Live } from '../types'
-import { EMPTY_LIVE, afterCompact, afterModelCommand, refresh } from './band/live'
+import type { Limit, Live } from '../types'
+import { EMPTY_LIVE, afterCompact, afterModelCommand, refresh, syncLimits, syncOnTyping } from './band/live'
 import { bandDir } from './band/events'
+import { mergeLimits, newestLimits, saveReading } from './band/limits'
 import { track, writeBoard } from './band/track'
 
 const NAME = 'unified-band'
@@ -78,11 +79,29 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  // Limits and context move between turns, so they are pushed here, not polled.
+  // None of these waits for the files: a keystroke and a client go on at once.
+  on('session.attach', ($, e, next) => {
+    void syncLimits($).catch(() => undefined)
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('prompt.edit', ($, e, next) => {
+    void syncOnTyping($).catch(() => undefined)
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // Context and this session's own limits move between turns, so they are pushed here, not polled.
   // A toast once per window when a limit crosses 80% and again at 95%, and again after the window resets lower.
   const warned = new Map<string, number>()
+  // The session's cost at the last measurement: only a response makes it grow.
+  let spent: number | undefined
   on('session.measure', async ($, e, next) => {
-    await update($, live, l => ({ ...l, context: e.context.percent, limits: e.rateLimits }))
+    const usd = e.cost?.usd
+    const paid = usd !== undefined && spent !== undefined && usd > spent
+    spent = usd
+    const own = await saveReading($, e.rateLimits, paid).catch(() => [...e.rateLimits])
+    const limits = await newestLimits($, own).catch(() => own)
+    await update($, live, l => ({ ...l, context: e.context.percent, limits: mergeLimits(limits, l.limits) }))
     for (const limit of e.rateLimits) {
       const level = limit.percentUsed >= 95 ? 95 : limit.percentUsed >= 80 ? 80 : 0
       if (level > (warned.get(limit.kind) ?? 0)) $.ui.toast(`${limit.kind === 'five_hour' ? '5-Hour' : limit.kind === 'seven_day' ? 'Weekly' : limit.kind} Limit At ${Math.round(limit.percentUsed)}%`)
@@ -199,7 +218,7 @@ export const register: Register = (on, options) => {
     const callers = b.openCallers.length > 0 ? ` · ⚠ ${b.openCallers.length} Callers Open` : ''
 
     // One limit on one line: name, a long meter, the figure, and when it resets. Percent widths, so the columns line up row to row.
-    const Limit = (k: string, label: string, percent: number | undefined, sub = '') => {
+    const Meter = (k: string, label: string, percent: number | undefined, sub = '', value = percent === undefined ? 'N/A' : `${Math.round(percent)}%`) => {
       const color = percent === undefined ? undefined : tone(percent)
       return (
         <Box key={k} flexDirection="row" alignItems="center">
@@ -213,7 +232,7 @@ export const register: Register = (on, options) => {
           </Box>
           <Box width="9%">
             <Text bold color={color} wrap="truncate-end">
-              {percent === undefined ? 'N/A' : `${Math.round(percent)}%`}
+              {value}
             </Text>
           </Box>
           <Box flexGrow={1}>
@@ -223,6 +242,13 @@ export const register: Register = (on, options) => {
           </Box>
         </Box>
       )
+    }
+
+    // A limit may come from another session, so it says how old it is. Past its reset the old percentage means nothing.
+    const quota = (k: string, label: string, limit: Limit | undefined) => {
+      const age = limit?.at === undefined ? '' : `${minutes(now - limit.at)} Ago`
+      if (limit?.resetsAt !== undefined && Date.parse(limit.resetsAt) <= now) return Meter(k, label, undefined, age, 'Reset')
+      return Meter(k, label, limit?.percentUsed, [until(limit?.resetsAt, now), age].filter(x => x !== '').join(' · '))
     }
 
     // Left: where the session is, as wide as its text. Right: the three limits. Three lines either side, inset one cell, like the text in the facts frame (its border and padding).
@@ -240,9 +266,9 @@ export const register: Register = (on, options) => {
           </Text>
         </Box>
         <Box flexDirection="column" flexGrow={1}>
-          {Limit('context', 'Context', l.context)}
-          {Limit('five', '5-Hour Limit', five?.percentUsed, five ? until(five.resetsAt, now) : '')}
-          {Limit('week', 'Weekly Limit', week?.percentUsed, week ? until(week.resetsAt, now) : '')}
+          {Meter('context', 'Context', l.context)}
+          {quota('five', '5-Hour Limit', five)}
+          {quota('week', 'Weekly Limit', week)}
         </Box>
       </Box>
     )

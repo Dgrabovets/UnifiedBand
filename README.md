@@ -55,6 +55,7 @@ Built and tested on Claude Code 2.1.302. The band and the Board need a build wit
 - **Action buttons**: Review, Audit, Board and Compact. Compact leaves only the buttons; the button then reads **Expand**.
 - **Session**: the branch (or the folder), session age and prompt count.
 - **Meters**: Context, 5-Hour Limit and Weekly Limit, the two limits with their reset times.
+- **Current limits**: each limit is the newest reading any session on this machine has taken, with its age, and reads **Reset** once its window is over. The band rereads the readings every 15 seconds, when you open the session, as you type and when you send a prompt, with no model call and no network. Usage elsewhere (the web, a phone) shows up after a local session sends a request.
 - **Facts**: Tests, Reuse (with callers left open), Model Router (the model that answers the last prompt of this session, and what the router did with it) and Project (plan progress).
 - **Toasts** when a usage limit crosses 80% and 95%.
 
@@ -138,6 +139,7 @@ The Board's own data is under `~/.config/ponytail/band` (`$XDG_CONFIG_HOME/ponyt
 - **The ledger** is one CSV per project and session (`<project>-<session>.csv`, and `<project>-import.csv` from `/ponytail band import`). The Board merges them. Rows an earlier version wrote without a model get it from the session's transcript: a hook does this in the background when a session starts. A session whose transcript is gone stays without a model: the Board shows it as **Not recorded**.
 - **The event journal** is `events-YYYY-MM-DD-<session>.jsonl`, one file per session and day, with one line per turn, prompt, compaction, `/model` command, subagent turn and review or audit run. It never stores prompt text, only counts and flags. History starts the day the journal is first written.
 - **The router's log** is `~/.claude/cache/router/audit.jsonl`, written by the built-in router (or by the original plugin while that one is enabled).
+- **Limit readings** are `limits-<session>.json`, one small file per session with its last usage-limit figures and their time. Files older than eight days are removed when a session starts.
 
 ### board.json
 
@@ -164,6 +166,7 @@ Optional, next to the journal. Rename a project, force its category, merge two f
 
 - The router hooks are tested with scripted payloads (`scripts/router-edge.mjs`, and a comparison with the original); in a live session only a forced `#model=haiku` delegation was checked. `${CLAUDE_PLUGIN_ROOT}` in the `route` skills is not verified on every build.
 - `/ponytail band off` has no effect on the band in this version. Use **Compact** to shrink it.
+- Limit readings are shared by every session on this machine, whatever account it uses: with two accounts the band can show the other one's limits. The 80% and 95% warnings follow the session's own.
 - The Board button builds `~/.config/ponytail/band/board.html` from what has been recorded so far; before the first finished turn it shows an empty page.
 - It opens the page with `start` on Windows and `xdg-open` elsewhere. Where `xdg-open` does not exist (macOS), open the file by hand.
 - Buttons are text only: the `Button` element has no icon prop.
