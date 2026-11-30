@@ -27,7 +27,6 @@ export type Band = {
   removed: string[]
   openCallers: string[]
   tests: Tests
-  details: boolean
 }
 
 export type Live = {
@@ -41,8 +40,7 @@ export type Live = {
   startedAt?: number
   prompts: number
   compactions: number
-  lastTurn?: { ms: number; cache?: number; at: number }
-  router?: { total: number; routed: number; last?: { model: string; parent: string; tier: string; confidence: number; effort: string; reason: string; outcome: string; at: number } }
+  router?: { last?: { model: string; parent: string; tier: string; confidence: number; effort: string; reason: string; outcome: string; at: number } }
 }
 
 declare module 'claude-code' {

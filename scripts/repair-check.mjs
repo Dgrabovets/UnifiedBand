@@ -3,7 +3,7 @@
 // It also checks the prices: the import's table against the Board's, and what a reply's cache writes cost.
 // Needs only Node, 22.18 or later (it loads a .ts file). Usage: node scripts/repair-check.mjs
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -35,7 +35,8 @@ writeFileSync(newReading, '{}')
 const nineDaysAgo = new Date(Date.now() - 9 * 86400000)
 utimesSync(oldReading, nineDaysAgo, nineDaysAgo)
 
-const env = { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_CONFIG_DIR: join(work, 'claude'), XDG_CONFIG_HOME: join(work, 'xdg') }
+// Nothing here may read the owner's own config.
+const env = { ...process.env, HOME: work, USERPROFILE: work, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_CONFIG_DIR: join(work, 'claude'), XDG_CONFIG_HOME: join(work, 'xdg') }
 const hooks = JSON.parse(readFileSync(join(ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks
 const hook = hooks.SessionStart.flatMap(group => group.hooks).find(h => h.command.endsWith(' repair'))
 let failures = 0
@@ -72,6 +73,31 @@ const passes = { cache_creation_input_tokens: 4016, cache_read_input_tokens: 1e6
 check('every cache write of a reply is priced', Math.abs(replyCost('claude-opus-5-5', passes) - 0.22008) < 1e-9, String(replyCost('claude-opus-5-5', passes)))
 const hour = { cache_creation_input_tokens: 1000, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 1000 } }
 check('a 1-hour write keeps its own price', Math.abs(replyCost('claude-opus-5-5', hour) - 0.008) < 1e-9, String(replyCost('claude-opus-5-5', hour)))
+
+// `/ponytail band off` has nothing to switch: no flag is written and no success is claimed.
+const plain = Object.fromEntries(Object.entries(env).filter(([name]) => !/^(COPILOT_PLUGIN_DATA|PLUGIN_DATA|QODER_SESSION_ID|CODEBUDDY_PLUGIN_ROOT|CURSOR_VERSION|CLAUDE_PROJECT_DIR)$/.test(name)))
+const track = prompt => spawnSync(process.execPath, [join(ROOT, 'hooks', 'ponytail-mode-tracker.js')], { env: plain, input: JSON.stringify({ prompt }), encoding: 'utf8', timeout: 5000 })
+// The hook fails silently, so first see that it answers at all.
+check('the mode tracker answers a level switch', track('/ponytail lite').stdout.includes('PONYTAIL MODE CHANGED'))
+for (const prompt of ['/ponytail band off', '/ponytail band', '/unified-band:ponytail band on']) {
+  const said = track(prompt)
+  check(`${prompt}: nothing is switched or confirmed`, said.status === 0 && said.stdout === '' && !existsSync(join(work, 'claude', '.ponytail-band')), said.stdout)
+}
+
+// The Board steps through calendar days, also across a clock change: 00:30 on the Monday after the spring one.
+process.env.TZ = 'Europe/Berlin'
+const { dayKeys, runStats } = await import('../hooks/band/board-stats.ts')
+const spring = new Date(2026, 2, 30, 0, 30).getTime()
+check('no day is skipped across a clock change', String(dayKeys?.(spring, 3)) === '2026-03-28,2026-03-29,2026-03-30', String(dayKeys?.(spring, 3)))
+const weeks = runStats([{ t: 'run', ts: spring, session: 's', kind: 'review' }], spring).weekKeys.slice(-3).join()
+check('no week is skipped across a clock change', weeks === '2026-03-16,2026-03-23,2026-03-30', weeks)
+
+// Every relative import, also of a type, names a file.
+const isFile = path => existsSync(path) && statSync(path).isFile()
+const broken = ['hooks', 'hooks/band', 'types'].flatMap(dir => readdirSync(join(ROOT, dir)).filter(f => /\.(tsx?|mjs)$/.test(f)).flatMap(file =>
+  [...readFileSync(join(ROOT, dir, file), 'utf8').matchAll(/ from '(\.[^'\n]+)'/g)].map(m => m[1])
+    .filter(path => !['', '.ts', '.tsx', '.d.ts', '/index.d.ts'].some(end => isFile(join(ROOT, dir, path + end)))).map(path => `${dir}/${file}: ${path}`)))
+check('every relative import resolves', broken.length === 0, broken.join('; '))
 
 // shortcut: a folder still held by the last detached run is left to the system.
 try {

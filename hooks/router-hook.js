@@ -28,7 +28,7 @@ const emit = (core, context) => io.writeOut(core.pyDumps({ hookSpecificOutput: {
 const subagentTranscript = (parent, sessionId, agentId) => path.join(path.dirname(parent), String(sessionId), 'subagents', `agent-${agentId}.jsonl`);
 
 function markFile(toolUseId) {
-  return path.join(io.cacheDir(), 'agent-marks', String(toolUseId).replace(/[^\w.-]/g, '_') + '.ts');
+  return path.join(io.marksDir(), String(toolUseId).replace(/[^\w.-]/g, '_') + '.ts');
 }
 
 // The session's own state off its transcript: [model family, context tokens]. The fallback on any problem.
@@ -156,7 +156,7 @@ async function preAgent(payload) {
   const toolUseId = core.pyOr(payload.toolUseId, payload.tool_use_id);
   if (tool !== 'Agent' || !core.isObject(rawInput) || !core.pyStrip(String(rawInput.subagent_type ?? '')) || !toolUseId) return;
   try {
-    fs.mkdirSync(path.join(io.cacheDir(), 'agent-marks'), { recursive: true });
+    fs.mkdirSync(io.marksDir(), { recursive: true });
     fs.writeFileSync(markFile(toolUseId), String(Date.now() / 1000));
   } catch (e) {}
   // A failure here ends in the handler's catch: exit 0 with no output, so the call goes on.

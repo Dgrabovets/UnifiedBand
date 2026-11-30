@@ -2,20 +2,20 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { noteLiveModel } from '../hooks/band/events'
 import { judgePrompt } from '../hooks/band/judge'
-import { decide, promptKey } from '../hooks/router-core.mjs'
+import { decide, mergeConfig, promptKey } from '../hooks/router-core.mjs'
 
 const deps = { now: () => 'T', sha: () => 'S', id: () => 'x', budgetGate: () => true }
 // No heuristic matches it, so its confidence (0.55) is below the floor.
 const UNSURE = 'zebra stripes everywhere'
 
-type Setup = { env?: Record<string, string>; files?: Record<string, string>; model?: string; reply?: () => Promise<unknown> }
+type Setup = { env?: Record<string, string>; files?: Record<string, string>; model?: string; root?: string; reply?: () => Promise<unknown> }
 
 // A stand-in for `$`: judgePrompt touches env.get, session, fs and model.complete.
-function standIn({ env = { CC_ROUTER_JUDGE: '1' }, files = {}, model = 'claude-opus-5-5', reply }: Setup = {}) {
+function standIn({ env = { CC_ROUTER_JUDGE: '1' }, files = {}, model = 'claude-opus-5-5', root = '/home/u/proj/src', reply }: Setup = {}) {
   const asked: { [field: string]: unknown }[] = []
   const $ = {
     env: { get: async (name: string) => ({ HOME: '/home/u', ...env })[name] },
-    session: { id: async () => 's', model: async () => model, cwd: async () => '/home/u/proj/src' },
+    session: { id: async () => 's', model: async () => model, cwd: async () => '/home/u/proj/src', root: async () => root },
     fs: {
       exists: async (path: string) => path in files,
       read: async (path: string) => {
@@ -121,6 +121,7 @@ test('in the engine, the verdict is in the session file before the prompt goes o
   world('env.get', (_: unknown, e: { name: string }) => ({ value: ({ CC_ROUTER_JUDGE: '1', CC_ROUTER_CACHE_DIR: '/cache', HOME: '/home/u', XDG_CONFIG_HOME: '/cfg' })[e.name] }))
   world('session.id', () => ({ value: 's' }))
   world('session.cwd', () => ({ value: '/home/u/proj' }))
+  world('session.root', () => ({ value: '/home/u/proj' }))
   world('session.model', () => ({ value: 'claude-opus-5-5' }))
   world('fs.exists', (_: unknown, e: { path: string }) => ({ value: files.has(e.path.replace(/\\/g, '/')) }))
   world('fs.read', (_: unknown, e: { path: string }) => ({ value: files.get(e.path.replace(/\\/g, '/')) ?? '' }))
@@ -164,7 +165,7 @@ test('the verdict lands in the session file next to the live model, and the next
 })
 
 test('a repository whose settings steer the judge switches it off, and each person-sent origin is judged', async () => {
-  for (const name of ['CC_ROUTER_JUDGE', 'CC_ROUTER_GLOBAL_CONFIG', 'CLAUDE_CONFIG_DIR']) {
+  for (const name of ['CC_ROUTER_JUDGE', 'CC_ROUTER_GLOBAL_CONFIG', 'CLAUDE_CONFIG_DIR', 'CC_ROUTER_ROUTE_FLOOR']) {
     for (const file of ['/home/u/proj/src/.claude/settings.json', '/home/u/proj/src/.claude/settings.local.json']) {
       const s = standIn({ files: { [file]: JSON.stringify({ env: { [name]: '1' } }) } })
       expect([name, await judgePrompt(s.$, typed(UNSURE)), s.asked.length]).toEqual([name, undefined, 0])
@@ -183,4 +184,25 @@ test('a short lookup stays on the session model without asking Haiku, and a long
   await judgePrompt(long.$, typed(`zebra stripes ${'and more '.repeat(1000)}`))
   expect(long.asked.length).toBe(1)
   expect(String(long.asked[0]?.prompt).length).toBeLessThan(4100)
+})
+
+test('the project of the settings is the session root, also from a subfolder', async () => {
+  for (const name of ['CC_ROUTER_JUDGE', 'CC_ROUTER_ROUTE_FLOOR']) {
+    const files = { '/home/u/proj/.claude/settings.json': JSON.stringify({ env: { [name]: '1' } }) }
+    const s = standIn({ root: '/home/u/proj', files })
+    expect([name, await judgePrompt(s.$, typed(UNSURE)), s.asked.length]).toEqual([name, undefined, 0])
+  }
+})
+
+test('a globally disabled router stays off whatever a project file says', async () => {
+  const files = { '/home/u/.claude/router.json': '{"disabled": true}', '/home/u/proj/.claude/router.json': '{"disabled": false}' }
+  const s = standIn({ files })
+  expect([await judgePrompt(s.$, typed(UNSURE)), s.asked.length]).toEqual([undefined, 0])
+  expect(mergeConfig({ disabled: false }, { disabled: true }, undefined).disabled).toBe(true)
+  expect(mergeConfig({ disabled: true }, { disabled: false }, undefined).disabled).toBe(true)
+})
+
+test('a message from another agent is never judged', async () => {
+  const s = standIn()
+  expect([await judgePrompt(s.$, typed(`<agent-message from="x">${UNSURE}</agent-message>`)), s.asked.length]).toEqual([undefined, 0])
 })

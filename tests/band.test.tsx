@@ -125,7 +125,7 @@ test('the three meters keep the same columns, however long the words beside them
   for (const key of ['context', 'five', 'week']) {
     const row = (await ui.find({ type: 'Box', key })) as any
     const columns = row.children as { props: Record<string, unknown> }[]
-    expect([key, columns.map(c => c.props.width)]).toEqual([key, ['19%', '42%', '9%', undefined]])
+    expect([key, columns.map(c => c.props.width)]).toEqual([key, ['19%', '32%', '9%', undefined]])
     // A long reset line must not squeeze the bar: only the last column gives way.
     expect([key, columns.map(c => c.props.flexShrink)]).toEqual([key, [0, 0, 0, 1]])
     expect(columns[3]?.props).toMatchObject({ minWidth: 0, overflow: 'hidden' })

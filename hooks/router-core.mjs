@@ -96,8 +96,9 @@ const HAN_LETTER = re('\\p{sc=Han}', 'gu')
 const CJK_AND_PUNCTUATION = re(`[${CJK}\\u3000-\\u303f\\uff00-\\uffef]`, 'gu')
 const QUESTION_END = re('[?？]$')
 const OVERRIDE_PATTERN = re(`#model=(${Object.keys(MODEL_TIERS).join('|')})${B}`, 'iu')
+// A bare file name starts only where its token does: a start at every hyphen made a long "a-a-a-" take seconds.
 const FILE_PATH = re(
-  `(?<![:${WORD}])(?:~|\\.{0,2}/)[${WORD}./~-]+|${B}[${WORD}-]+\\.(?:py|ts|tsx|js|jsx|md|json|yaml|yml|sh|rs|go|java|cpp|c|h)(?:${B}|(?=[${CJK}]))`,
+  `(?<![:${WORD}])(?:~|\\.{0,2}/)[${WORD}./~-]+|(?<![${WORD}-])[${WORD}-]+\\.(?:py|ts|tsx|js|jsx|md|json|yaml|yml|sh|rs|go|java|cpp|c|h)(?:${B}|(?=[${CJK}]))`,
   'gu',
 )
 const EFFORT_HEAVY_VERBS = re(
@@ -137,9 +138,9 @@ const IMPERATIVE_VERB = re(
     '|追加|修正|作成|書い|削除|実装|ビルドし|実行|テストし|文書化|レビューし|確認|移動|置き換え|移行|抽出|インストール|リファクタ',
   'giu',
 )
-// Harness events reach UserPromptSubmit like typed prompts but are not: a task
-// notification, a scheduled-task run, a system notice, maybe wrapped in <system-reminder>.
-const HARNESS_EVENT = re(`^[${SPACE}]*(?:<system-reminder>[${SPACE}]*)?(?:<task-notification|<scheduled-task|\\[SYSTEM NOTIFICATION)`)
+// Harness events reach UserPromptSubmit like typed prompts but are not: a task notification, a scheduled-task run, a
+// system notice, or what a subagent, another session or a CI monitor sent, maybe wrapped in <system-reminder>.
+const HARNESS_EVENT = re(`^[${SPACE}]*(?:<system-reminder>[${SPACE}]*)?(?:<task-notification|<scheduled-task|\\[SYSTEM NOTIFICATION|Another Claude session sent a message|<agent-message|<cross-session-message|<teammate-message|<ci-monitor-event)`)
 // A short opening acknowledgement or back-reference continues the work in flight.
 const FOLLOWUP = re(`^[${SPACE}]*(yes|ok|okay|continue|also|now|then|that|this|it|again|go|do it|proceed|fix that|same|${ru(['да', 'ок', 'окей', 'ладно', 'продолжай*', 'продолжи', 'также', 'ещё', 'еще', 'теперь', 'потом', 'тогда', 'это', 'снова', 'давай*', 'делай*', 'дальше', 'то же', 'так же'])}|${de(['ja(?=[,!\\s]|$)','weiter', 'mache? (?:das|es|weiter|mal)', 'auch', 'jetzt', 'dann', 'das (?:ist|geht|funktioniert|klappt|auch)', 'nochmal', 'noch einmal', 'los(?=[.!,]|$)', 'genauso', 'dasselbe'])})${B}` +
   `|^[${SPACE}]*(?:是的|好的|好(?=了|啊|呀|吧|[，。！,!\\s]|$)|可以(?=的|了|，|。|$)|继续|还有|另外|现在|然后|(?:这|那)个?(?:不|也|还是|样)|再来|再次|开始吧|做吧|执行吧|同样|接着)` +
@@ -370,10 +371,12 @@ export function applyProjectRules(prompt, cfg) {
 }
 
 // Project .claude/router.json over the global one: scalars from the project, rules project-first.
+// The owner's global "disabled" stays: a project's file cannot switch the router back on.
 export function mergeConfig(project, global, source) {
   const merged = { ...global }
   for (const [key, value] of Object.entries(project)) if (key !== 'rules') merged[key] = value
   merged.rules = [...(Array.isArray(project.rules) ? project.rules : []), ...(Array.isArray(global.rules) ? global.rules : [])]
+  if (global.disabled === true) merged.disabled = true
   if (source) merged._source = source
   return merged
 }

@@ -7,6 +7,12 @@ const DAYMS = 86400000
 const HOURMS = 3600000
 export function two(n) { return (n < 10 ? '0' : '') + n }
 export function dkey(ms) { var d = new Date(ms); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) }
+// The keys of the n calendar days that end today, stepped from noon: 24 hours back can skip a day at a clock change.
+export function dayKeys(now, n) {
+  var out = []
+  for (var i = n - 1; i >= 0; i--) { var d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i); out.push(dkey(d.getTime())) }
+  return out
+}
 export function mondayKey(ms) { var d = new Date(ms); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dkey(d.getTime()) }
 export function sum(a) { return a.reduce(function (x, y) { return x + y }, 0) }
 export function mean(a) { return a.length ? sum(a) / a.length : null }
@@ -78,14 +84,21 @@ export function weeklyStats(turns, now) {
     var k = dkey(e.ts); days[k] = Math.max(days[k] || 0, e.seven)
     if (!latest || e.ts > latest.ts) latest = e
   })
-  var keys = Object.keys(days).sort().slice(-14), pts = keys.map(function (k, i) { return [i, days[k]] }), forecast = null
-  if (latest && latest.sevenReset && pts.length >= 2) {
-    var tail = pts.slice(-7), n = tail.length, mx = mean(tail.map(function (p) { return p[0] })), my = mean(tail.map(function (p) { return p[1] }))
+  var keys = Object.keys(days).sort().slice(-14), forecast = null
+  // Only the latest window is fitted: a reset drops the figure, and a line across it would fall. x counts calendar days.
+  var inWindow = {}
+  turns.forEach(function (e) {
+    if (e.seven == null || !latest.sevenReset || e.sevenReset !== latest.sevenReset) return
+    var k = dkey(e.ts); inWindow[k] = Math.max(inWindow[k] || 0, e.seven)
+  })
+  var tail = Object.keys(inWindow).sort().slice(-7).map(function (k) { return [Math.round(Date.parse(k) / DAYMS), inWindow[k]] }), n = tail.length
+  if (n >= 2) {
+    var mx = mean(tail.map(function (p) { return p[0] })), my = mean(tail.map(function (p) { return p[1] }))
     var num = sum(tail.map(function (p) { return (p[0] - mx) * (p[1] - my) })), den = sum(tail.map(function (p) { return (p[0] - mx) * (p[0] - mx) })) || 1
     var slope = Math.max(0, num / den), daysLeft = Math.max(0, (Date.parse(latest.sevenReset) - now) / DAYMS)
-    forecast = Math.min(150, pts[pts.length - 1][1] + slope * daysLeft)
+    forecast = Math.min(150, tail[n - 1][1] + slope * daysLeft)
   }
-  return { keys: keys, values: keys.map(function (k) { return days[k] }), forecast: forecast, current: pts.length ? pts[pts.length - 1][1] : null }
+  return { keys: keys, values: keys.map(function (k) { return days[k] }), forecast: forecast, current: keys.length ? days[keys[keys.length - 1]] : null }
 }
 
 // ---- reuse ----------------------------------------------------------------------------------------------------------
@@ -237,8 +250,7 @@ export function planStats(events, projects, now) {
   var stalled = names.filter(function (p) { return plans[p].done < plans[p].total && now - plans[p].lastChange > 9 * DAYMS })
   var done = sum(names.map(function (p) { return plans[p].done })), total = sum(names.map(function (p) { return plans[p].total })), velocity = sum(names.map(function (p) { return plans[p].velocity }))
   // Burn-up: for each of the last 30 days the sum over projects of their latest known count.
-  var keys = [], carry = {}, doneSeries = [], totalSeries = []
-  for (var i = 29; i >= 0; i--) keys.push(dkey(now - i * DAYMS))
+  var keys = dayKeys(now, 30), carry = {}, doneSeries = [], totalSeries = []
   Object.keys(daily).sort().forEach(function (k) { if (k < keys[0]) Object.keys(daily[k]).forEach(function (p) { carry[p] = daily[k][p] }) })
   keys.forEach(function (k) {
     if (daily[k]) Object.keys(daily[k]).forEach(function (p) { carry[p] = daily[k][p] })
@@ -253,7 +265,7 @@ export function planStats(events, projects, now) {
 
 // ---- review and audit -----------------------------------------------------------------------------------------------
 export function runStats(events, now) {
-  var runs = ofType(events, 'run').sort(function (a, b) { return a.ts - b.ts }), turns = bySession(ofType(events, 'turn')), weeks = {}, costs = [], fixed = 0, kinds = { review: 0, audit: 0 }
+  var runs = ofType(events, 'run').sort(function (a, b) { return a.ts - b.ts }), turns = bySession(ofType(events, 'turn')), weeks = {}, costs = [], fixed = 0, judged = 0, kinds = { review: 0, audit: 0 }
   var sources = { ponytail: 0, 'code-review': 0, 'security-review': 0, agent: 0 }
   runs.forEach(function (r) {
     kinds[r.kind] = (kinds[r.kind] || 0) + 1
@@ -265,16 +277,19 @@ export function runStats(events, now) {
     // A run's cost is its turn's, logged at the same moment. An agent is logged in the middle of one, and a typed
     // /code-review has no turn at all.
     if (at > 0 && r.source !== 'agent' && list[at].ts === r.ts) costs.push(Math.max(0, list[at].cost - list[at - 1].cost))
+    // An agent is logged in the middle of its turn, whose edits include those made before it: it says nothing here.
+    if (r.source === 'agent') return
+    judged++
     var edits = sum(list.filter(function (e) { return e.ts > r.ts && e.ts - r.ts <= 30 * 60000 }).map(function (e) { return e.edits || 0 }))
     if (edits > 0) fixed++
   })
-  var keys = []
-  for (var i = 11; i >= 0; i--) keys.push(mondayKey(now - i * 7 * DAYMS))
+  var keys = [], noon = new Date(now).setHours(12, 0, 0, 0)
+  for (var i = 11; i >= 0; i--) keys.push(mondayKey(noon - i * 7 * DAYMS))
   var known = runs.filter(function (r) { return r.findings != null })
   return {
     runs: runs.length, kinds: kinds, sources: sources, weekKeys: keys, weekValues: keys.map(function (k) { return weeks[k] || 0 }),
     avgCost: mean(costs), avgFindings: mean(known.map(function (r) { return r.findings })), avgHigh: mean(known.filter(function (r) { return r.high != null }).map(function (r) { return r.high })),
-    fixedShare: runs.length ? fixed / runs.length : null
+    fixedShare: judged ? fixed / judged : null
   }
 }
 
@@ -331,7 +346,11 @@ export function maskTree(node, map, keys) {
   if (Array.isArray(node)) return node.map(function (x) { return maskTree(x, map, keys) })
   if (node && typeof node === 'object') {
     var out = {}
-    Object.keys(node).forEach(function (k) { out[keys && has(k) ? map[k] : k] = maskTree(node[k], map, keys) })
+    Object.keys(node).forEach(function (k) {
+      // source and kind say what ran, not where, so a project called agent leaves them. In board.json (keys) they are names.
+      var what = !keys && (k === 'source' || k === 'kind') && typeof node[k] === 'string'
+      out[keys && has(k) ? map[k] : k] = what ? node[k] : maskTree(node[k], map, keys)
+    })
     return out
   }
   return node
@@ -374,6 +393,7 @@ export const STATS_SRC = [
   'var DAYMS = ' + DAYMS + ', HOURMS = ' + HOURMS + ', MODEL_ORDER = ' + JSON.stringify(MODEL_ORDER) + ', LIST_PRICE = ' + JSON.stringify(LIST_PRICE) + ', HAIKU_LONG = ' + JSON.stringify(HAIKU_LONG) + ', CURRENT = ' + JSON.stringify(CURRENT),
   String(two),
   String(dkey),
+  String(dayKeys),
   String(mondayKey),
   String(sum),
   String(mean),

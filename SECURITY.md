@@ -12,6 +12,7 @@ You will get an answer as soon as the maintainer can read the report. This is a 
 - The event journal stores counts and flags, never prompt text.
 - The model router keeps prompt text only for a prompt you tag with `#label=`, in `~/.claude/cache/router/labels.jsonl`.
 - The Haiku judge is off by default. When you switch it on, part of an unclear prompt goes to Haiku through your own Claude Code session. A repository's files cannot switch it on, and a repository whose settings try to steer it turns it off. The same holds for saving labelled prompts.
+- Text from a subagent, another session or a CI monitor is not treated as your prompt: it is not judged or saved, and its `#model=` tag does not let a dearer worker start unasked.
 - The mod's records leave your machine only if you set a webhook URL in the plugin options. Then each finished turn sends the task's row (project, cost, tokens and, if enabled, the task name) to that address. The token is sent only over HTTPS, or over plain HTTP to a local address.
 - The Board page is one local file. It loads no scripts and makes no network requests.
 

@@ -145,3 +145,30 @@ test('hidden names include a folder named only as an alias target and a label pu
   expect(map['Private talks']).toBeDefined()
   expect(map.Chats).toBeUndefined()
 })
+
+test('hiding names leaves source and kind alone, also for a project named like one', () => {
+  const map = { agent: 'Project 1', review: 'Project 2', source: 'Project 3' }
+  const run = { project: 'agent', source: 'agent', kind: 'review' }
+  expect(maskTree({ events: [run] }, map, false)).toEqual({ events: [{ project: 'Project 1', source: 'agent', kind: 'review' }] })
+  // In board.json they are folder names, and stay hidden.
+  expect(maskTree({ aliases: { source: 'agent', kind: 'review' } }, map, true)).toEqual({ aliases: { 'Project 3': 'Project 1', kind: 'Project 2' } })
+})
+
+test('the weekly forecast fits the days of the latest window only, at their real distance', () => {
+  const DAY = 86400000
+  const old = new Date(T0 + DAY).toISOString()
+  const reset = new Date(T0 + 8 * DAY).toISOString()
+  const at = (day: number, seven: number, sevenReset: string) => ({ ...turn(0), ts: T0 + day * DAY, seven, sevenReset })
+  // The old window ran full; the new one rose 10 on day 2 and 40 by day 5: 10 a day, with three days left to the reset.
+  const events = [at(-2, 60, old), at(-1, 90, old), at(0, 99, old), at(2, 10, reset), at(5, 40, reset)]
+  expect(Math.round(weeklyStats(events, T0 + 5 * DAY).forecast ?? 0)).toBe(70)
+  // One day of the new window is no trend yet.
+  expect(weeklyStats([at(0, 99, old), at(2, 10, reset)], T0 + 2 * DAY).forecast).toBeNull()
+})
+
+test('an agent run says nothing about edits: its turn counts the edits made before it', () => {
+  const run = (at: number, source: string) => ({ t: 'run', ts: T0 + at * MIN, session: 's1', kind: 'review', source })
+  const events = [turn(0, { edits: 0 }), run(5, 'agent'), turn(10, { edits: 3 }), turn(60, { edits: 0 }), run(60, 'ponytail')]
+  expect(runStats(events, T0 + 3600000).fixedShare).toBe(0)
+  expect(runStats([run(5, 'agent'), turn(10, { edits: 3 })], T0 + 3600000).fixedShare).toBeNull()
+})

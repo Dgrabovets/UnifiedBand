@@ -5,17 +5,6 @@ import { STATS_SRC } from './board-stats'
 import { MOTION_CSS, MOTION_JS } from './board-motion'
 import { SECTIONS_CSS, SECTIONS_JS, SECTION_NAV, sectionHtml } from './board-sections'
 
-export const duration = (minutes: number) =>
-  minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-
-// Agent time reads better with seconds while it is short.
-export const elapsed = (ms: number) => {
-  const s = Math.round(ms / 1000)
-  if (s < 60) return `${s}s`
-  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`
-  return duration(Math.round(s / 60))
-}
-
 export const fmtTokens = (n: number) =>
   n < 1000 ? `${n}` : n < 1e6 ? `${+(n / 1e3).toFixed(1)}k` : n < 1e9 ? `${+(n / 1e6).toFixed(1)}M` : `${+(n / 1e9).toFixed(1)}B`
 
@@ -239,7 +228,7 @@ const APP = `(function () {
     var f = first(scope())
     return f ? Math.max(7, Math.round((now - new Date(f.slice(0, 10) + 'T00:00').getTime()) / DAY) + 1) : 30
   }
-  function days(n) { var out = []; for (var i = n - 1; i >= 0; i--) out.push(dayKey(now - i * DAY)); return out }
+  function days(n) { return dayKeys(now, n) }
   function inDays(list, keys) { return list.filter(function (t) { return keys.indexOf(t.started.slice(0, 10)) >= 0 }) }
   function perDay(list, keys, pick) { return keys.map(function (k) { return total(list.filter(function (t) { return t.started.slice(0, 10) === k }), pick) }) }
   function avg(values, r) { return values.map(function (_, i) { var a = values.slice(Math.max(0, i - r), i + r + 1); return a.reduce(add, 0) / a.length }) }
@@ -377,7 +366,7 @@ const APP = `(function () {
   // The last 12 weeks as a honeycomb: a column per week, a row per weekday, the colour is the day's agent time.
   function heat() {
     var s = byId('heat'), list = scope(), keys = days(84), vals = perDay(list, keys, METRICS.time.pick), max = Math.max.apply(null, vals.concat([0]))
-    var r = 17, w = Math.sqrt(3) * r, left = 44, top = r + 2, firstDow = new Date(now - 83 * DAY).getDay(), cols = Math.ceil((84 + firstDow) / 7); s.textContent = ''
+    var r = 17, w = Math.sqrt(3) * r, left = 44, top = r + 2, firstDow = new Date(keys[0] + 'T12:00').getDay(), cols = Math.ceil((84 + firstDow) / 7); s.textContent = ''
     svg('feGaussianBlur', { stdDeviation: 6 }, svg('filter', { id: 'hglow', x: '-150%', y: '-150%', width: '400%', height: '400%' }, svg('defs', {}, s)))
     var cells = keys.map(function (k, i) {
       var pos = i + firstDow, row = pos % 7

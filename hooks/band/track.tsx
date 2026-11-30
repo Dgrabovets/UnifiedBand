@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { boardHtml, tasksFrom } from './board'
 import type { Band } from '../../types'
+import { isHarnessEvent } from '../router-core.mjs'
 import { boardExtra, noteLiveModel } from './events'
 import { judgePrompt } from './judge'
 import { afterAgent, afterPrompt, afterTurn, aroundOwnReview, aroundReview, countEdit, noteReport, noteReview, refresh, startTicking, stopTicking, syncLimits } from './live'
@@ -52,7 +53,6 @@ const EMPTY: Band = {
   removed: [],
   openCallers: [],
   tests: { state: 'none' },
-  details: false,
 }
 // The counters of one task: what a new session or /clear starts over.
 const TASK = {
@@ -80,12 +80,22 @@ const base = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
 const home = async ($: EngineInterface) => (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
 const claudeDir = async ($: EngineInterface) => (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await home($)}/.claude`
 
+// The flag ponytail-runtime.js writes for one project, named by the SHA-256 of its folder as path.normalize spells it.
+// The shared flag only where no project is known: every session overwrites it.
+async function levelFlag($: EngineInterface) {
+  const dir = ((await $.env.get('CLAUDE_PROJECT_DIR')) ?? (await $.session.root())).trim()
+  if (dir === '') return '.ponytail-active'
+  const path = /^(?:[A-Za-z]:|\\\\)/.test(dir) ? dir.replace(/\//g, '\\') : dir
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(path))
+  return `ponytail-modes/${[...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')}`
+}
+
 // The level ponytail's own hooks write. Absent flag = off.
-// shortcut: the shared flag the statusline reads, so two sessions in different repos show the last switch; read the per-project flag if that matters.
+// shortcut: two sessions of one project share the flag, as in ponytail-runtime.js.
 async function readLevel($: EngineInterface): Promise<string> {
   const dir = await claudeDir($)
   try {
-    const level = (await $.fs.read(`${dir}/.ponytail-active`)).trim()
+    const level = (await $.fs.read(`${dir}/${await levelFlag($)}`)).trim()
     return LEVELS.includes(level) ? level : 'off'
   } catch {
     return 'off'
@@ -182,7 +192,6 @@ export async function writeBoard($: EngineInterface, dir: string) {
 async function start($: EngineInterface): Promise<Map<string, string>> {
   const grep = await $.process.run(['git', 'grep', '--untracked', '-nE', GREP_DEFS]).catch(() => undefined)
   const level = await readLevel($)
-  const details = (await $.store.get('details')) === true
   const repo = await $.session.repo().catch(() => null)
   const project = base(repo?.root ?? (await $.session.cwd()))
   const session = await $.session.id()
@@ -190,7 +199,7 @@ async function start($: EngineInterface): Promise<Map<string, string>> {
   const usage = await $.session.usage().catch(() => undefined)
   const csv = usage ? await $.fs.read(ledgerFile(await ledgerDir($), project, session)).catch(() => '') : ''
   const key = usage ? taskKey(session, usage.startedAt) : ''
-  await update($, band, b => resume({ ...EMPTY, ...b, level, details, project, session, cost: usage?.cost?.usd ?? b.cost }, csv, key))
+  await update($, band, b => resume({ ...EMPTY, ...b, level, project, session, cost: usage?.cost?.usd ?? b.cost }, csv, key))
   return grep?.exitCode === 0 ? parseDefs(grep.stdout) : new Map()
 }
 
@@ -231,7 +240,7 @@ export const track: Register = (on, options) => {
   // The first prompt names the task until the session has a sidebar name.
   on('prompt.submit', async ($, e, next) => {
     const text = e.text.trim()
-    if (e.origin.kind !== 'plugin' && text !== '' && !text.startsWith('/')) {
+    if (e.origin.kind !== 'plugin' && text !== '' && !text.startsWith('/') && !isHarnessEvent(text)) {
       const name = (text.split('\n')[0] ?? '').slice(0, 60)
       await update($, band, b => (b.name === '' ? { ...EMPTY, ...b, name } : b))
     }
@@ -256,9 +265,10 @@ export const track: Register = (on, options) => {
       if (e.tool === 'Agent') await afterAgent($, String(e.subagent_type ?? ''), (await $.clock.now()) - started).catch(() => undefined)
       return ran
     }
-    if (e.tool === 'Bash') {
+    if (e.tool === 'Bash' || e.tool === 'PowerShell') {
       const ran = await next(e)
-      if (ran.deny === undefined && isTestCommand(e.command)) {
+      // A background command has only started: nothing says yet how its tests end.
+      if (ran.deny === undefined && !e.run_in_background && isTestCommand(e.command)) {
         const tests = { state: ran.isError ? ('fail' as const) : ('pass' as const), ...testCounts(ran.text ?? '') }
         await update($, band, b => ({ ...b, tests }))
       }
