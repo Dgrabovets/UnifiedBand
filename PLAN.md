@@ -394,12 +394,90 @@ Status: agreed and built on 29 November (variant A, 15 seconds, refresh on enter
 - [x] Tests, README, version 0.6.0
 - [ ] Seen in the desktop app after the update
 
-### Waiting for the owner's choice
+The owner put every item that waited for a choice into scope on 29 November, with the two defects found by the README check. On 30 November the owner agreed to stages 23 and 24, chose A for the guard of stage 25 and B for stage 26.
 
-- [ ] Guard against an Opus worker started in a cheaper session
-- [ ] Relabel "Sent up / Sent down" as the router's picks (the demo video shows the old words)
-- [ ] Audit leftovers: CSV formulas, faint text contrast, phone layout
-- [ ] Stage 16 leftovers, starting with the labeled eval set
+### 23. Reuse and hidden names (S)
+
+**Problem.** The band shows reused over new code, the ledger and the Board show reused over reused plus new, so one session has two Reuse figures. Raw data with **Hide project names** swaps only names that appear in the ledger or the journal, so a folder merged away by `board.json` (`aliases`) or listed in `chats` keeps its name.
+
+**Is code needed?** Yes, both are wrong output; the second one can leak a name.
+
+**Decisions.**
+
+- One formula, the ledger's, in one function: the band calls it, shows N/A below three definitions, and its second line reads "N Reused · M New".
+- Hidden names cover every name in `board.json` too: project keys, labels, alias keys and values, and chat folders.
+
+**Testing.** A band test for the figure, a test that a name known only to `board.json` is not in the hidden raw data.
+
+- [ ] One Reuse figure
+- [ ] Hidden names cover `board.json`
+
+### 24. Board leftovers of the audit (M)
+
+**Problem.** A CSV cell that starts with `=`, `+`, `-` or `@` can run as a formula in a spreadsheet. The faintest text is hard to read: 2.2:1 to 3:1 against its background, and the muted text of the light theme is 4.2:1 on the page. The phone layout was not checked.
+
+**Is code needed?** Yes for the first two. The third is looked at first and fixed only where it breaks.
+
+**Decisions.**
+
+- Text cells with such a start get a leading apostrophe, in the Board's CSV export and in both ledger writers; the Board removes it when it reads the ledger back. Numbers stay as they are.
+- The faint and muted text colors reach 4.5:1 on the page and card backgrounds in both themes, the share card included.
+- The demo Board is opened at 375 pixels: no page scrolls sideways and every control is reachable.
+
+**Testing.** Cases for the CSV cells and a round trip through the ledger; a contrast check computed from the colors; the phone width in a browser.
+
+- [ ] CSV cells
+- [ ] Contrast
+- [ ] Phone width
+
+### 25. Router: dearer workers and honest labels (S)
+
+**Problem.** The hook orders only cheaper workers, but Claude itself or a plan step can start an Opus or Fable worker from a cheaper session, and nobody is asked. "Sent up / Sent down" sounds like work that was sent, while it counts the router's picks.
+
+**Is code needed?** The label: yes, it is small. The guard: only if such launches matter to the owner.
+
+**Options for the guard (the owner's choice).**
+
+- A. The hook asks the user before such a launch, unless the prompt carried `#model=` (recommended: plan steps stay possible, and the person decides).
+- B. The hook refuses it, unless the prompt carried `#model=`.
+- C. No guard; the Board only counts such launches.
+
+**Decisions.** The labels become "Picked dearer" and "Picked cheaper", and "Stayed" becomes "Picked yours". The demo video keeps the old words.
+
+**Testing.** Hook cases in `scripts/router-edge.mjs`; a Board test for the labels.
+
+- [x] The owner picks A, B or C (A)
+- [ ] Guard
+- [ ] Labels
+
+### 26. The rest of stage 16 (L)
+
+**Problem.** The classifier has no measure of how often it is right.
+
+**Is code needed?** Only part of it today. Calibration and rule suggestions learn from corrections and labelled prompts, and there are too few of both. The recommendation is to build the measure first and decide the rest on its numbers.
+
+**Decisions.**
+
+- Eval set: a prompt that carries `#label=haiku|sonnet|opus` is saved with its text and label to a file in the router's folder. This is the only place the router keeps prompt text, and only for a tagged prompt.
+- A script reads the file, runs the classifier and prints accuracy and a table of expected against chosen.
+- Calibration: the script proposes a confidence floor and changes nothing by itself; it stays silent below 50 labelled prompts.
+- Rule suggestions: proposals for `router.json` from repeated labelled mistakes, never written automatically.
+- Haiku judge: off by default, asked only below the floor, with a three second bound; the order falls back to today's decision. It spends the session's usage.
+- More languages: German, Chinese and Japanese task words, checked against English pairs as the Russian ones are.
+
+**Options (the owner's choice).**
+
+- A. Eval set and accuracy script now; the rest after there are labelled prompts (recommended).
+- B. All six points now. Calibration and suggestions will have nothing to learn from yet.
+
+**Testing.** Hook cases for the tag, a script test on invented prompts, translation pairs for each new language.
+
+- [x] The owner picks A or B (B)
+- [ ] Eval set and accuracy script
+- [ ] Calibration
+- [ ] Rule suggestions
+- [ ] Haiku judge
+- [ ] More languages
 
 ## Decisions
 
