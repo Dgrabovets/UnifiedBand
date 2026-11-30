@@ -2,7 +2,7 @@
 
 Back to the [README](../README.md#model-router).
 
-<p align="center"><img src="images/diagram-router.svg" alt="How a prompt is routed: it stays on your model or goes to a worker agent" width="100%"></p>
+<p align="center"><img src="images/diagram-router.png" alt="How a prompt is routed: it stays on your model or goes to a worker agent" width="100%"></p>
 
 ## How a prompt is decided
 

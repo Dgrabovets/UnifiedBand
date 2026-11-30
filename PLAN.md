@@ -594,7 +594,22 @@ The owner chose the variants for stages 27 to 29 on 30 November (notes beside ti
 - [x] README rewritten, reference pages written; facts, links, pictures, validate, tests and router checks pass
 - [x] The owner asked to merge; the caption under the video was removed at their request
 
-## Decisions
+### 33. One style for the owner's three repositories (M)
+
+**Problem.** The pictures and README tops of Unified Band, the Admin Panel and the Bottle Game API differed.
+
+**Is code needed?** No product code. Pictures and README text.
+
+**Decisions** (the owner approved the drafts on 30 November).
+
+- BottleGameAPI is the model. Diagrams have one dark version on a rounded black card with the project name, a title, a white bar on own blocks, two fonts and a legend. This replaces the pictures of PR 27; the Unified Band ones are now PNG files.
+- The router picture runs straight down from "Your prompt" to "Route it?".
+- README tops are left aligned with a plain description and logo badges. The word is "License".
+
+- [x] Drafts approved
+- [x] Applied on a branch in each repository; links, pictures, validate, tests and router checks pass
+- [ ] Commit, pull requests, a look on GitHub, merge after a yes
+- [ ] The owner uploads the new social preview in the repository settings
 
 1. Project categories: option C (points), plus a page for every large project.
 2. Metrics: all my suggestions are in; other sections use the recommended options.

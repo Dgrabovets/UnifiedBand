@@ -34,7 +34,7 @@
     {
       "id": "prompt",
       "lane": "you",
-      "col": 0,
+      "col": 1,
       "type": "backend",
       "label": "Your prompt",
       "sublabel": "typed by you"
@@ -42,7 +42,7 @@
     {
       "id": "gate",
       "lane": "router",
-      "col": 0,
+      "col": 1,
       "type": "backend",
       "label": "Route it?",
       "sublabel": "no opt-out, not short"
@@ -50,7 +50,7 @@
     {
       "id": "classify",
       "lane": "router",
-      "col": 1,
+      "col": 2,
       "type": "backend",
       "label": "Classify",
       "sublabel": "tag, rule, heuristics"
@@ -58,7 +58,7 @@
     {
       "id": "judge",
       "lane": "you",
-      "col": 2,
+      "col": 3,
       "type": "external",
       "label": "Haiku judge",
       "sublabel": "optional, off"
@@ -66,7 +66,7 @@
     {
       "id": "cheaper",
       "lane": "router",
-      "col": 3,
+      "col": 4,
       "type": "backend",
       "label": "Cheaper and safe?",
       "sublabel": "or #model= names it"
@@ -74,7 +74,7 @@
     {
       "id": "stays",
       "lane": "result",
-      "col": 1,
+      "col": 2,
       "type": "backend",
       "label": "Stays on your model",
       "sublabel": "nothing is ordered"
@@ -82,7 +82,7 @@
     {
       "id": "worker",
       "lane": "result",
-      "col": 4,
+      "col": 5,
       "type": "backend",
       "label": "Worker agent",
       "sublabel": "Claude starts it"
@@ -92,7 +92,9 @@
     {
       "from": "prompt",
       "to": "gate",
-      "variant": "emphasis"
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "from": "gate",
