@@ -144,7 +144,7 @@ What the mod records stays on your machine unless you set a webhook URL in the p
 
 ## Development
 
-Checks, tests and how the pictures are made are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Checks and tests are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 
