@@ -219,8 +219,8 @@ Port auto-model-router 0.9.2 into this mod, in Node, so it needs no separate ins
 - [x] Agents `unified-band:router-*`, skills `auto-model-routing`, `plan-with-models`, `route`, `route-status`
 - [x] Guard: the hooks do nothing while the original plugin is enabled
 - [x] `LICENSE-ROUTER`, README Requirements, Credits and a Model router section
-- [ ] Run the hooks inside a real Claude Code session (not done in this stage)
-- [ ] `/router-report` and the Python report tools (left out on purpose)
+- [x] Run the hooks inside a real Claude Code session (done in the full check below)
+- Left out on purpose: `/router-report` and the Python report tools
 - [x] Full check of the router: the differential run again, edge cases (bad input, UTF-8, rotation, concurrency, opt-outs, latency) in `scripts/router-edge.mjs`, and a live run in a real Claude Code session (a forced `#model=haiku` delegation reached the `unified-band:router-haiku` worker and left its audit rows)
 - [x] Fixed what the check found: the conflict guard let "any settings file says enabled" win instead of the narrowest one, and the band and the Board counted outcome rows as decisions
 - [x] The classifier reads Russian task words too (stems for rewrite, refactor, implement, design, investigate, lookups, for each, follow-ups): a Russian prompt gets the decision of its English translation, checked on 35 pairs; the English parity with the Python original is unchanged (221 of 221)
@@ -310,7 +310,7 @@ Written as a spec first (the `to-spec` template of mattpocock/skills), then buil
 
 ### 21. The router knows the session's live model (S)
 
-Status: built on 29 November, on the owner's request. Shadow mode was turned down, so the open question below stays open.
+Status: built on 29 November, on the owner's request, and released in 0.5.0.
 
 **Problem.** The router ordered a Sonnet worker from a session that was already on Sonnet. In 0.4.0 the first prompt has no reply to read the model from, the session start carries no model, and the router assumes Opus. Stage 20 falls back to the configured model instead, which covers that case when the settings match. It still orders the session's own model when the model was picked in the app and differs from the settings, and on the first prompt after a model switch (the transcript names the old model).
 
@@ -335,11 +335,7 @@ Status: built on 29 November, on the owner's request. Shadow mode was turned dow
 
 **Out of scope.** The conflict with the host's rule on subagents (see the open question). The installed copy and the hot-reload copy of the mod.
 
-**Open question (the owner's choice, not built).** The desktop app tells the model not to start subagents unless the user asks, and an order asks for exactly that.
-
-- A. No code: `{"shadow": true}` in `~/.claude/router.json`; the router only logs what it would do. Recommended.
-- B. Word the order as a suggestion that needs the user's request.
-- C. Shadow mode by default in the desktop app.
+**Closed question.** The desktop app tells the model not to start subagents unless the user asks, and an order asks for exactly that. The owner turned shadow mode down and, on 29 November, wrote into their own global instructions that an order of this hook counts as their request. No code.
 
 **Work.**
 
@@ -348,7 +344,54 @@ Status: built on 29 November, on the owner's request. Shadow mode was turned dow
 - [x] Both tests, README line on where the model comes from
 - [x] `claude plugin validate .` and `claude plugin test .` pass
 - [x] Checked in the engine without a model call: the first prompt and switches in the middle of a session (`opusplan` reads as the model in use)
-- [ ] Seen in the desktop app after the update
+- [x] Seen in the desktop app after the update: the live model is noted and the router reads it
+- [ ] A model switch in the desktop app
+
+### 22. The band's figures stay current (M)
+
+Status: proposed, waits for the owner's yes.
+
+**Problem.** The band redraws its figures only when the session sends a request. In an idle session the limits grow old, so the owner opens Claude's own usage view to see them.
+
+**Is code needed?** Yes. The engine reports the limits of the session's last response only, and nothing redraws the band on a timer.
+
+**Solution.** A timer refreshes the band once a minute, with no model call. The limits shown are the newest reading any local session has seen, with its age. A reading whose window has reset shows as reset.
+
+**Stories.**
+
+1. As the owner, I want the limits to move while my session is idle, so I do not open another view.
+2. As a user, I want to see how old a limit figure is, so I know when to trust it.
+3. As a user, I want a limit past its reset time not to show its old percentage.
+4. As a user with several sessions, I want each band to show the newest figure of all of them.
+
+**Implementation decisions.**
+
+- One timer per process, started at session start and cancelled at session end. A hot reload leaves exactly one. It redraws times and countdowns and rereads the newest limits.
+- Each session writes its own small file in the ledger folder: its limit reading and the reading's time, so two sessions never write the same file. The band takes the newest reading across the files and removes old ones. A file that cannot be read is skipped.
+- Context and cost change only with the session's own requests and stay as they are.
+
+**Open question (the owner's choice).** Usage outside this machine (the web, a phone) does not reach a local session until it sends a request.
+
+- A. Local sessions only, as above: no network, no credential. Recommended first.
+- B. A, plus asking Anthropic's usage address every few minutes with the session's credential, through the engine, which never shows it to the mod. As current as Claude's own view. The address is not documented, so it can change without notice; off unless switched on. Needs one test call with the owner's yes before it is built.
+
+**Testing decisions.** What a person sees, through `claude plugin test` with a stand-in `$`: the newest reading across sessions wins, a reset window shows as reset, the timer redraws the band with no new request, and a reload leaves one timer.
+
+**Out of scope.** A shorter interval than a minute, limit history, changes to the Board.
+
+**Work.**
+
+- [ ] The owner picks A or B
+- [ ] Shared reading and the timer
+- [ ] Age and reset on the band
+- [ ] Tests, README, version 0.6.0
+
+### Waiting for the owner's choice
+
+- [ ] Guard against an Opus worker started in a cheaper session
+- [ ] Relabel "Sent up / Sent down" as the router's picks (the demo video shows the old words)
+- [ ] Audit leftovers: CSV formulas, faint text contrast, phone layout
+- [ ] Stage 16 leftovers, starting with the labeled eval set
 
 ## Decisions
 
