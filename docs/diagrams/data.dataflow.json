@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "What the mod reads, writes and sends",
+    "output": "data.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "stages": [
+    {
+      "label": "Claude Code"
+    },
+    {
+      "label": "Unified Band"
+    },
+    {
+      "label": "Your machine"
+    },
+    {
+      "label": "Only if on"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "session",
+      "type": "backend",
+      "label": "Session",
+      "sublabel": "turns, transcript",
+      "stage": 0,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "prompt",
+      "type": "backend",
+      "label": "Your prompt",
+      "sublabel": "router hook",
+      "stage": 0,
+      "row": 2,
+      "width": 130
+    },
+    {
+      "id": "band",
+      "type": "backend",
+      "label": "Band",
+      "sublabel": "counts and costs",
+      "stage": 1,
+      "row": 1,
+      "width": 130
+    },
+    {
+      "id": "router",
+      "type": "backend",
+      "label": "Model router",
+      "sublabel": "picks a worker",
+      "stage": 1,
+      "row": 2,
+      "width": 130
+    },
+    {
+      "id": "ledger",
+      "type": "database",
+      "label": "Ledger, journal",
+      "sublabel": "the Board reads it",
+      "stage": 2,
+      "row": 1,
+      "width": 140
+    },
+    {
+      "id": "log",
+      "type": "database",
+      "label": "Router log",
+      "sublabel": "the Board reads it",
+      "stage": 2,
+      "row": 2,
+      "width": 140
+    },
+    {
+      "id": "webhook",
+      "type": "external",
+      "label": "Your webhook",
+      "sublabel": "URL you set",
+      "stage": 3,
+      "row": 0,
+      "width": 130
+    },
+    {
+      "id": "haiku",
+      "type": "external",
+      "label": "Haiku judge",
+      "sublabel": "your session",
+      "stage": 3,
+      "row": 3,
+      "width": 130
+    }
+  ],
+  "flows": [
+    {
+      "from": "session",
+      "to": "band",
+      "label": "figures",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "prompt",
+      "to": "router",
+      "label": "prompt",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "band",
+      "to": "ledger",
+      "label": "task rows",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "router",
+      "to": "log",
+      "label": "decisions",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "band",
+      "to": "webhook",
+      "label": "task row",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "left"
+    },
+    {
+      "from": "router",
+      "to": "haiku",
+      "label": "unclear text",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "left"
+    }
+  ]
+}

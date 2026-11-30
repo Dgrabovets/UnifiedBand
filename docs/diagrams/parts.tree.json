@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "diagram_type": "tree",
+  "meta": {
+    "title": "What one plugin holds",
+    "output": "parts.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "direction": "right"
+  },
+  "nodes": [
+    {
+      "id": "plugin",
+      "label": "Unified Band",
+      "sublabel": "one plugin"
+    },
+    {
+      "id": "band",
+      "label": "Band",
+      "parent": "plugin",
+      "sublabel": "above the prompt"
+    },
+    {
+      "id": "ponytail",
+      "label": "Ponytail",
+      "parent": "plugin",
+      "sublabel": "smallest change"
+    },
+    {
+      "id": "router",
+      "label": "Model router",
+      "parent": "plugin",
+      "sublabel": "cheaper workers"
+    },
+    {
+      "id": "board",
+      "label": "Board",
+      "parent": "plugin",
+      "sublabel": "one local page"
+    },
+    {
+      "id": "meters",
+      "label": "Meters",
+      "parent": "band",
+      "sublabel": "context, limits"
+    },
+    {
+      "id": "controls",
+      "label": "Controls",
+      "parent": "band",
+      "sublabel": "levels, actions"
+    },
+    {
+      "id": "levels",
+      "label": "3 levels",
+      "parent": "ponytail",
+      "sublabel": "lite, full, ultra"
+    },
+    {
+      "id": "skills",
+      "label": "6 skills",
+      "parent": "ponytail",
+      "sublabel": "review, audit, ..."
+    },
+    {
+      "id": "workers",
+      "label": "4 workers",
+      "parent": "router",
+      "sublabel": "Haiku to Fable"
+    },
+    {
+      "id": "guard",
+      "label": "Guard, judge",
+      "parent": "router",
+      "sublabel": "ask first, optional"
+    },
+    {
+      "id": "usage",
+      "label": "Usage",
+      "parent": "board",
+      "sublabel": "cost, time, tokens"
+    },
+    {
+      "id": "export",
+      "label": "Exports",
+      "parent": "board",
+      "sublabel": "CSV, share card"
+    }
+  ]
+}
