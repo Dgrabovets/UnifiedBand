@@ -234,11 +234,11 @@ Why: in a real log of 42 decisions, 38 fell in the catch-all "moderate scope" ti
 - [x] Context guard: a prompt that points at earlier turns ("that function", "as before", "above") stays on the session model
 - [x] More signals: pasted stack traces and logs, several `@file` mentions, big code blocks, task kind (debug, new, edit, explain)
 - [x] Panel and Board show why a decision was made, including why nothing was delegated
-- [ ] Labeled eval set (opt-in "save this prompt" with its correct tier) and an accuracy script
-- [ ] Calibration of the confidence thresholds from the corrections in the log, with a guard against oscillation
-- [ ] Optional Haiku judge for decisions below the confidence threshold (off by default, latency bound)
-- [ ] Rule suggestions for `router.json` from repeated corrections
-- [ ] More languages (German, Chinese, Japanese) with language-free signals
+- [x] Labeled eval set (opt-in "save this prompt" with its correct tier) and an accuracy script (built in stage 26)
+- [x] Calibration of the confidence thresholds from the corrections in the log, with a guard against oscillation (built in stage 26)
+- [x] Optional Haiku judge for decisions below the confidence threshold (off by default, latency bound) (built in stage 26)
+- [x] Rule suggestions for `router.json` from repeated corrections (built in stage 26)
+- [x] More languages (German, Chinese, Japanese) with language-free signals (built in stage 26)
 
 ### 17. Showcase (M)
 
@@ -409,8 +409,8 @@ The owner put every item that waited for a choice into scope on 29 November, wit
 
 **Testing.** A band test for the figure, a test that a name known only to `board.json` is not in the hidden raw data.
 
-- [ ] One Reuse figure
-- [ ] Hidden names cover `board.json`
+- [x] One Reuse figure
+- [x] Hidden names cover `board.json`
 
 ### 24. Board leftovers of the audit (M)
 
@@ -426,9 +426,9 @@ The owner put every item that waited for a choice into scope on 29 November, wit
 
 **Testing.** Cases for the CSV cells and a round trip through the ledger; a contrast check computed from the colors; the phone width in a browser.
 
-- [ ] CSV cells
-- [ ] Contrast
-- [ ] Phone width
+- [x] CSV cells
+- [x] Contrast
+- [x] Phone width (the decisions table and the share menu were fixed; checked on the demo Board at 375 pixels)
 
 ### 25. Router: dearer workers and honest labels (S)
 
@@ -442,13 +442,13 @@ The owner put every item that waited for a choice into scope on 29 November, wit
 - B. The hook refuses it, unless the prompt carried `#model=`.
 - C. No guard; the Board only counts such launches.
 
-**Decisions.** The labels become "Picked dearer" and "Picked cheaper", and "Stayed" becomes "Picked yours". The demo video keeps the old words.
+**Decisions.** The labels become "Picked dearer" and "Picked cheaper", and "Stayed" becomes "Picked yours". The demo video keeps the old words. Where nobody can answer (`claude -p`, the SDK, `dontAsk`), the guard stays silent, because a question there refuses the call.
 
 **Testing.** Hook cases in `scripts/router-edge.mjs`; a Board test for the labels.
 
 - [x] The owner picks A, B or C (A)
-- [ ] Guard
-- [ ] Labels
+- [x] Guard
+- [x] Labels
 
 ### 26. The rest of stage 16 (L)
 
@@ -462,7 +462,7 @@ The owner put every item that waited for a choice into scope on 29 November, wit
 - A script reads the file, runs the classifier and prints accuracy and a table of expected against chosen.
 - Calibration: the script proposes a confidence floor and changes nothing by itself; it stays silent below 50 labelled prompts.
 - Rule suggestions: proposals for `router.json` from repeated labelled mistakes, never written automatically.
-- Haiku judge: off by default, asked only below the floor, with a three second bound; the order falls back to today's decision. It spends the session's usage.
+- Haiku judge: off by default, asked only below the floor, with a three second bound; the order falls back to today's decision. It spends the session's usage. Only `CC_ROUTER_JUDGE` or the owner's global `router.json` switches it on; a project's file can only switch it off, and project settings that set the judge's variables keep it off.
 - More languages: German, Chinese and Japanese task words, checked against English pairs as the Russian ones are.
 
 **Options (the owner's choice).**
@@ -473,11 +473,12 @@ The owner put every item that waited for a choice into scope on 29 November, wit
 **Testing.** Hook cases for the tag, a script test on invented prompts, translation pairs for each new language.
 
 - [x] The owner picks A or B (B)
-- [ ] Eval set and accuracy script
-- [ ] Calibration
-- [ ] Rule suggestions
-- [ ] Haiku judge
-- [ ] More languages
+- [x] Eval set and accuracy script
+- [x] Calibration (proposed only from 50 labelled prompts; there are none yet)
+- [x] Rule suggestions
+- [x] Haiku judge (not tried with a real model call)
+- [x] More languages (word lists not reviewed by a native speaker; no traditional Chinese)
+- [ ] Seen in a live session: the question before a dearer worker, one judged prompt, one labelled prompt
 
 ## Decisions
 
