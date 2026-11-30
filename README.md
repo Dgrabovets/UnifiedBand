@@ -122,7 +122,7 @@ What the mod records stays on your machine unless you set a webhook URL in the p
 - Count a review you asked for in plain words and got without the review commands or agents.
 - Count reuse outside Python, JavaScript, TypeScript, Go, Rust and Ruby.
 - Keep two accounts' limits apart.
-- Hide the band by a command. **Compact** shrinks it.
+- Hide the band with a command. **Compact** shrinks it.
 - Delete the ledger or the journal for you, or switch the journal off while the plugin runs.
 
 ## Requirements
