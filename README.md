@@ -51,6 +51,10 @@ Built and tested on Claude Code 2.1.302. The band and the Board need a build wit
 
 ## The band
 
+<p align="center"><img src="docs/images/band.png" alt="The full band: level buttons and action buttons; branch, session age and prompts; Context, 5-Hour Limit and Weekly Limit meters; Tests, Reuse, Model Router and Project with its Plan button" width="100%"></p>
+<p align="center"><img src="docs/images/band-compact.png" alt="The compact band: only the level buttons and Review, Audit, Board and Expand" width="100%"></p>
+<p align="center"><sub>The band in Claude Desktop, full and compact, with invented figures.</sub></p>
+
 - **Level buttons**: Off, Lite, Full, Ultra. The current level is highlighted.
 - **Action buttons**: Review, Audit, Board and Compact. Compact leaves only the buttons; the button then reads **Expand**.
 - **Session**: the branch (or the folder), session age and prompt count.
@@ -194,7 +198,7 @@ The smoke script builds the page from your real ledger plus a synthetic journal 
 
 ### The demo pictures
 
-The screenshots, the animated picture (`docs/demo.webp`) and the video come from invented data, so no real project names appear in them. `DEMO=1 node scripts/smoke-board.mjs out.html` builds that demo page; the pictures were taken from it with headless Chrome and the video was made with [Remotion](https://www.remotion.dev). The tooling is not part of this repository.
+The screenshots, the animated picture (`docs/demo.webp`) and the video come from invented data, so no real project names appear in them. `DEMO=1 node scripts/smoke-board.mjs out.html` builds that demo page; the pictures were taken from it with headless Chrome and the video was made with [Remotion](https://www.remotion.dev). The tooling is not part of this repository. The two pictures of the band are screenshots from Claude Desktop, also with invented figures.
 
 ## Credits
 

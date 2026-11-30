@@ -345,7 +345,7 @@ Status: built on 29 November, on the owner's request, and released in 0.5.0.
 - [x] `claude plugin validate .` and `claude plugin test .` pass
 - [x] Checked in the engine without a model call: the first prompt and switches in the middle of a session (`opusplan` reads as the model in use)
 - [x] Seen in the desktop app after the update: the live model is noted and the router reads it
-- [ ] A model switch in the desktop app
+- [x] A model switch in the desktop app (confirmed by the owner on 30 November)
 
 ### 22. The band's figures stay current (M)
 
@@ -478,7 +478,8 @@ The owner put every item that waited for a choice into scope on 29 November, wit
 - [x] Rule suggestions
 - [x] Haiku judge (not tried with a real model call)
 - [x] More languages (word lists not reviewed by a native speaker; no traditional Chinese)
-- [ ] Seen in a live session: the question before a dearer worker, one judged prompt, one labelled prompt
+- [x] Seen in a live session: the question before a dearer worker (confirmed by the owner on 30 November)
+- [ ] Seen in a live session: one judged prompt, one labelled prompt
 
 The owner chose the variants for stages 27 to 29 on 30 November (notes beside titles; the plan in a pane; every review counted). The specs below were written and built the same day and wait for the owner's look.
 
@@ -512,7 +513,7 @@ The owner chose the variants for stages 27 to 29 on 30 November (notes beside ti
 **Testing.** The button, the pane's text, no button without a plan.
 
 - [x] Button and pane
-- [ ] Seen in the desktop app
+- [x] Seen in the desktop app (confirmed by the owner on 30 November)
 
 ### 29. Every review counted (M)
 
@@ -533,7 +534,7 @@ The owner chose the variants for stages 27 to 29 on 30 November (notes beside ti
 
 - [x] Journal the sources
 - [x] By source on the Board
-- [ ] Seen in a live session
+- [x] Seen in a live session (confirmed by the owner on 30 November)
 
 ## Decisions
 
