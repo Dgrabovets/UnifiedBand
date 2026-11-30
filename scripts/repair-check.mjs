@@ -57,6 +57,11 @@ check('a second run changes nothing', again.status === 0 && readFileSync(file, '
 const none = spawnSync(hook.command, { shell: true, env: { ...env, XDG_CONFIG_HOME: join(work, 'nothing') }, input: '{}', timeout: 5000 })
 check('a machine with no ledger is fine', none.status === 0)
 
+// A name that a spreadsheet would run as a formula leaves the import guarded too.
+const { csvRow } = createRequire(import.meta.url)(join(ROOT, 'hooks', 'ponytail-band-import.js'))
+const guarded = csvRow('abcdef12', '=proj', { startedMs: 0, name: '@x', cost: null, turns: 1, agentMs: 0, tokens: 0, output: 0, model: '-5' })
+check('the import guards formula cells and keeps numbers', guarded.includes(",'=proj,'@x,") && guarded.endsWith(',-5'), guarded)
+
 // The import prices sessions and the Board prices router workers: one table in two places, kept equal here.
 const { PRICES, HAIKU_55_LONG, replyCost } = createRequire(import.meta.url)(join(ROOT, 'hooks', 'ponytail-band-import.js'))
 const { LIST_PRICE, HAIKU_LONG } = await import('../hooks/band/board-stats.ts')

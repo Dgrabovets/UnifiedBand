@@ -332,6 +332,28 @@ export function maskTree(node, map, keys) {
   return node
 }
 
+// Each name to hide with its alias, a folder and its label sharing one: the folders in the data, then every name
+// board.json spells out, also one merged away or never seen. Chats is the Board's own group and stays.
+export function nameMap(seen, config) {
+  var cfg = config || {}, projects = cfg.projects || {}, aliases = cfg.aliases || {}, map = {}, count = 0
+  var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k) }
+  var names = seen.concat(Object.keys(projects), Object.keys(aliases), Object.keys(aliases).map(function (k) { return aliases[k] }), cfg.chats || [])
+  names.forEach(function (name) {
+    if (!name) return
+    var label = has(projects, name) && projects[name] && projects[name].label
+    // Chats keeps its own name, but a label the owner put on it is theirs.
+    if (name === 'Chats') { if (label && !has(map, label)) map[label] = 'Project ' + (++count); return }
+    if (!has(map, name)) map[name] = 'Project ' + (++count)
+    if (label && !has(map, label)) map[label] = map[name]
+  })
+  return map
+}
+
+// A spreadsheet runs a cell that starts like a formula: text gets an apostrophe, a number stays as it is.
+export function guardCell(v) {
+  return typeof v === 'string' && /^'*[=+@\t\r-]/.test(v) && !isFinite(Number(v)) ? "'" + v : v
+}
+
 // What the page runs: the constants as text, then every function above as it was written.
 export const STATS_SRC = [
   'var DAYMS = ' + DAYMS + ', HOURMS = ' + HOURMS + ', MODEL_ORDER = ' + JSON.stringify(MODEL_ORDER) + ', LIST_PRICE = ' + JSON.stringify(LIST_PRICE) + ', HAIKU_LONG = ' + JSON.stringify(HAIKU_LONG) + ', CURRENT = ' + JSON.stringify(CURRENT),
@@ -360,4 +382,6 @@ export const STATS_SRC = [
   String(categorize),
   String(extraStats),
   String(maskTree),
+  String(nameMap),
+  String(guardCell),
 ].join('\n')

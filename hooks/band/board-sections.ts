@@ -96,7 +96,8 @@ body{background:#fff}footer{display:none}
 .hm{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;margin-top:6px}.hm i{aspect-ratio:1;border-radius:4px;display:block;background:var(--empty)}
 .cat-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line2)}
 @media (max-width:1100px){.g3,.stats4{grid-template-columns:repeat(2,minmax(0,1fr))}.g2{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:640px){.g3,.stats3,.stats4,.stats2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.g3,.stats3,.stats4,.stats2{grid-template-columns:minmax(0,1fr)}.dt{display:block;overflow-x:auto}}
+@media (max-width:520px){.picker.share .menu{left:0;right:auto}}
 `
 
 export const SECTIONS_JS = `
@@ -306,14 +307,14 @@ function drawRouter() {
     r.order.forEach(function (to, j) {
       var n = r.matrix[from + '>' + to] || 0, d = j - r.order.indexOf(from), td = h('td', d === 0 ? 'st' : '')
       rowTotal += n; td.style.background = (TINT[to] || C.pink) + (n ? (d === 0 ? '55' : '33') : '11')
-      td.append(document.createTextNode(String(n)), h('small', '', n ? (d === 0 ? 'stayed' : d > 0 ? 'up' : 'down') : NBSP)); tr.append(td)
+      td.append(document.createTextNode(String(n)), h('small', '', n ? (d === 0 ? 'yours' : d > 0 ? 'dearer' : 'cheaper') : NBSP)); tr.append(td)
     })
     tr.append(h('td', 'tt', String(rowTotal))); body.append(tr)
   })
   var thead = h('thead'); thead.append(head)
   var table = h('table', 'mx'); table.append(thead, body)
   var matrix = panel('Where prompts went', 'Rows are the model you were on, columns the model the router picked.', table,
-    row('leg', [h('span', '', 'Stayed: ' + r.stayed + ' of ' + r.total + ' · ' + Math.round(r.stayed / r.total * 100) + '%'), h('span', '', 'Sent up: ' + r.up), h('span', '', 'Sent down: ' + r.down)]),
+    row('leg', [h('span', '', 'Picked yours: ' + r.stayed + ' of ' + r.total + ' · ' + Math.round(r.stayed / r.total * 100) + '%'), h('span', '', 'Picked dearer: ' + r.up), h('span', '', 'Picked cheaper: ' + r.down)]),
     row('stats2', [stat('Avg confidence', r.avgConf == null ? '–' : (Math.round(r.avgConf * 100) / 100).toFixed(2), 'classifier score'), stat('Corrected by you', String(r.corrected), 'of ' + r.routed + ' routed')]))
   var m = routerSavings(rows, scopeWk(), ev)
   var gain = function (n) { return money(Math.abs(n)) + (n < 0 ? ' more' : ' saved') }
@@ -507,19 +508,15 @@ function printIds(ids) {
 function renderSections() { drawPicker(); drawOverviewExport(); drawProjects(); drawContext(); drawReuse(); drawRouter(); drawPlans(); drawRuns(); drawExtras() }
 
 // ---- export ---------------------------------------------------------------------------------------------------------
-// The names to hide, each with its alias: the folder name and its label both map to the same "Project N".
-function hideMap() {
-  var map = {}
-  Array.from(new Set(tasks.map(function (t) { return t.project }).concat(EV.map(function (e) { return e.project })))).filter(Boolean).forEach(function (n, i) { map[n] = 'Project ' + (i + 1); map[labelOf(n)] = map[n] })
-  return map
-}
+// The names to hide in this page's data and its board.json.
+function hideMap() { return nameMap(tasks.map(function (t) { return t.project }).concat(EV.map(function (e) { return e.project })), CFG) }
 function toMd(e) {
   var out = ['## ' + e.title, '']
   if (e.rows.length) { out.push('| ' + e.headers.join(' | ') + ' |', '| ' + e.headers.map(function () { return '---' }).join(' | ') + ' |'); e.rows.forEach(function (r) { out.push('| ' + r.join(' | ') + ' |') }) } else out.push('No data.')
   return out.join(NL)
 }
 function toCsv(e) {
-  function q(v) { v = String(v); return v.indexOf(',') >= 0 || v.indexOf('"') >= 0 || v.indexOf(NL) >= 0 ? '"' + v.split('"').join('""') + '"' : v }
+  function q(v) { v = String(guardCell(v)); return v.indexOf(',') >= 0 || v.indexOf('"') >= 0 || v.indexOf(NL) >= 0 ? '"' + v.split('"').join('""') + '"' : v }
   return [e.headers].concat(e.rows).map(function (r) { return r.map(q).join(',') }).join(NL)
 }
 function stamp(map) { return dkey(now) + ' · ' + (state.project ? maskTree(labelOf(state.project), map || {}) : 'All projects') + ' · ' + (state.period ? 'last ' + state.period + ' days' : 'all time') }

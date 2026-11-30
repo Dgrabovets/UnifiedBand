@@ -65,6 +65,9 @@ export function parseCsv(text: string): string[][] {
   return rows
 }
 
+// Takes off the apostrophe the ledger writers put before a cell that starts like a formula.
+export const unguard = (s: string) => s.replace(/^'(?='*[=+@\t\r-])/, '')
+
 // The folder name of a ledger project, whichever separator its path uses.
 const folderName = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || path
 
@@ -76,8 +79,8 @@ export function tasksFrom(text: string): Task[] {
   return rows.map(row => ({
     key: at(row, 'key'),
     started: at(row, 'started'),
-    project: folderName(at(row, 'project')),
-    name: at(row, 'name'),
+    project: folderName(unguard(at(row, 'project'))),
+    name: unguard(at(row, 'name')),
     cost: num(row, 'cost_usd'),
     turns: num(row, 'turns'),
     agentMinutes: num(row, 'agent_minutes'),
@@ -99,11 +102,11 @@ const day = (ms: number) => {
 // Project colours, in sidebar order; the share card carries a gradient for each.
 const PALETTE = ['#5fe08a', '#7c8cff', '#2fd4c0', '#ff8a3d', '#ff6fb5', '#ffd166', '#4cc3ff', '#b26bff']
 
-const LIGHT = 'color-scheme:light;--bg:#f5f5f3;--panel:#fff;--card:#fff;--line:#ebeae6;--line2:#dedcd6;--text:#1d1c1a;--muted:#77756f;--faint:#a9a7a0;--track:#f2f1ed;--segOn:#fff;--tip:#1d1c1a;--tipText:#fff;--ok:#2f7d3b;--okbg:#e8f5e9;--bad:#b4401b;--badbg:#fcebe4;--warn:#946200;--warnbg:#fbf2d7;--nonebg:#f2f1ed;--empty:#eeede9;--tint:.12;--glow:.45;--shadow:0 1px 2px rgba(25,25,15,.05)'
+const LIGHT = 'color-scheme:light;--bg:#f5f5f3;--panel:#fff;--card:#fff;--line:#ebeae6;--line2:#dedcd6;--text:#1d1c1a;--muted:#5f5d57;--faint:#6f6d66;--track:#f2f1ed;--segOn:#fff;--tip:#1d1c1a;--tipText:#fff;--ok:#2f7d3b;--okbg:#e8f5e9;--bad:#b4401b;--badbg:#fcebe4;--warn:#946200;--warnbg:#fbf2d7;--nonebg:#f2f1ed;--empty:#eeede9;--tint:.12;--glow:.45;--shadow:0 1px 2px rgba(25,25,15,.05)'
 const MONO_CSS = '"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace'
 
 // Dark is the default; light (chosen, or the system's when "system" is chosen) keeps the same layout.
-const CSS = `:root{color-scheme:dark;--bg:#060606;--panel:#0c0c0c;--card:linear-gradient(180deg,#0f0f0f,#090909);--line:#1c1c1b;--line2:#262624;--text:#f3f2ee;--muted:#8d8b84;--faint:#5e5c55;--track:#141413;--segOn:#1f1f1d;--tip:#050505;--tipText:#f3f2ee;--ok:#5fe08a;--okbg:#122016;--bad:#ff6b5b;--badbg:#2a1210;--warn:#f1c96b;--warnbg:#2a2412;--nonebg:#161615;--empty:#151514;--tint:.2;--glow:1;--shadow:inset 0 1px 0 rgba(255,255,255,.035),0 20px 50px rgba(0,0,0,.35)}
+const CSS = `:root{color-scheme:dark;--bg:#060606;--panel:#0c0c0c;--card:linear-gradient(180deg,#0f0f0f,#090909);--line:#1c1c1b;--line2:#262624;--text:#f3f2ee;--muted:#8d8b84;--faint:#807e77;--track:#141413;--segOn:#1f1f1d;--tip:#050505;--tipText:#f3f2ee;--ok:#5fe08a;--okbg:#122016;--bad:#ff6b5b;--badbg:#2a1210;--warn:#f1c96b;--warnbg:#2a2412;--nonebg:#161615;--empty:#151514;--tint:.2;--glow:1;--shadow:inset 0 1px 0 rgba(255,255,255,.035),0 20px 50px rgba(0,0,0,.35)}
 :root[data-theme=light]{${LIGHT}}
 @media (prefers-color-scheme:light){:root[data-theme=system]{${LIGHT}}}
 *{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -498,7 +501,7 @@ const cardSvg = (name: string) => `<svg id="card" xmlns="http://www.w3.org/2000/
 <text id="c-sub" x="72" y="340" font-size="24" fill="#8d8b84"></text>
 <line x1="72" y1="372" x2="1128" y2="372" stroke="#242422"/>
 ${tile(72, 414, 'Active days', 'c-active')}${tile(360, 414, 'Streak', 'c-streak')}${tile(648, 414, 'Reuse', 'c-reuse')}${tile(936, 414, 'Plan pace', 'c-plan')}
-<text x="72" y="622" font-family="${MONO}" font-size="14" fill="#5e5c55">measured in Claude Code</text></svg>`
+<text x="72" y="622" font-family="${MONO}" font-size="14" fill="#807e77">measured in Claude Code</text></svg>`
 
 // JSON inside a script block: "<" is escaped so no name can close the block.
 const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
