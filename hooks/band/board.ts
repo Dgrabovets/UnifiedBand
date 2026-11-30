@@ -161,7 +161,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--text);outline-offset:
 .glow{opacity:calc(var(--glow) * .14)}.top-line{stroke:var(--text);stroke-opacity:.35;fill:none}
 .hover-line{stroke:var(--text);stroke-opacity:.5}
 .tip{position:absolute;pointer-events:none;background:var(--tip);color:var(--tipText);border:1px solid var(--line2);border-radius:12px;padding:7px 11px;font-size:12px;transform:translate(-50%,calc(-100% - 12px));white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-.tip-date{opacity:.65}.tip-value{font:600 13px ${MONO_CSS}}
+.tip-date{opacity:.65}.tip-row{display:flex;align-items:center;gap:8px;margin-top:4px}.tip-row i{width:7px;height:7px;border-radius:50%;flex:none}.tip-row b{font-weight:600}.tip-note{opacity:.75;max-width:260px;overflow:hidden;text-overflow:ellipsis}@media (max-width:520px){.tip-note{max-width:120px}}.tip-value{font:600 13px ${MONO_CSS}}
 .grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;align-items:start}
 h3{margin:0;font-size:15px;font-weight:600}h3 .n{color:var(--faint);font-weight:400;margin-left:4px}
 .table-wrap{overflow-x:auto}
@@ -302,6 +302,8 @@ const APP = `(function () {
 
   function chart() {
     var list = scope(), n = span(), keys = days(n), M = METRICS[state.metric], box = byId('stream'), tip = byId('tip'); tip.hidden = true
+    // An empty chart leaves early: the hover of the one before must not outlive it.
+    box.onmousemove = box.onmouseleave = null
     var W = Math.max(320, Math.round(box.getBoundingClientRect().width) || 900), H = 340, top = 66, base = 282
     box.setAttribute('viewBox', '0 0 ' + W + ' ' + H); box.textContent = ''
     var defs = svg('defs', {}, box); blur(defs, 'sglow', 10)
@@ -342,7 +344,17 @@ const APP = `(function () {
       var r = box.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - r.left) / r.width * (n - 1))))
       hover.setAttribute('x1', x(i)); hover.setAttribute('x2', x(i)); hover.setAttribute('visibility', 'visible')
       tip.textContent = ''; tip.append(h('div', 'tip-date', shortDate(keys[i])), h('div', 'tip-value', M.fmt(raw.reduce(function (a, rr) { return a + rr[i] }, 0))))
-      tip.style.left = x(i) / W * r.width + 'px'; tip.style.top = y(totals[i]) / H * r.height + 'px'; tip.hidden = false
+      var day = dayRows(cur, keys[i], M.pick, D.notes)
+      day.rows.forEach(function (row) {
+        var line = h('div', 'tip-row'), dot = h('i'); dot.style.background = colorOf(row.project)
+        line.append(dot, h('b', '', labelOf(row.project)), h('span', 'num', M.fmt(row.value)), h('span', 'tip-note', row.text))
+        tip.append(line)
+      })
+      if (day.more) tip.append(h('div', 'tip-date', '+' + day.more + ' more'))
+      // Kept whole inside the chart: the box is centred on its point.
+      tip.hidden = false
+      var half = tip.offsetWidth / 2
+      tip.style.left = Math.max(half, Math.min(r.width - half, x(i) / W * r.width)) + 'px'; tip.style.top = y(totals[i]) / H * r.height + 'px'
     }
     box.onmouseleave = function () { hover.setAttribute('visibility', 'hidden'); tip.hidden = true }
   }
@@ -520,7 +532,7 @@ const LOGO_PATHS =
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${LOGO_VIEWBOX.split(' ').slice(2).join(' ')}">${LOGO_PATHS.split('currentColor').join('#8d8b84')}</svg>`)}`
 
 // What the journal and the router log add to the ledger: events, router decisions and the owner's board.json.
-export type BoardExtra = { events: unknown[]; audit: unknown[]; config: unknown }
+export type BoardExtra = { events: unknown[]; audit: unknown[]; config: unknown; notes?: Record<string, string> }
 
 export function boardHtml(tasks: Task[], now: number, extra: BoardExtra = { events: [], audit: [], config: {} }): string {
   // The dashboard's name: board.json can set "title".

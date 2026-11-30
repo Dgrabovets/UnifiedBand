@@ -58,6 +58,7 @@ Built and tested on Claude Code 2.1.302. The band and the Board need a build wit
 - **Current limits**: each limit is the newest reading any session on this machine has taken, with its age, and reads **Reset** once its window is over. The band rereads the readings every 15 seconds, when you open the session, as you type and when you send a prompt, with no model call and no network. Usage elsewhere (the web, a phone) shows up after a local session sends a request.
 - **Facts**: Tests, Reuse (reused definitions as a share of reused and new ones, N/A below three, with callers left open), Model Router (the model that answers the last prompt of this session, and what the router did with it) and Project (plan progress).
 - **Toasts** when a usage limit crosses 80% and 95%.
+- **Plan** (in the Project cell, when the plan file has checkboxes) opens the file in a side pane, formatted and read-only.
 
 A short window first drops the spacing and the frame, then the facts, then the session and the meters. Cost, tokens and agent time are recorded too and shown on the Board.
 
@@ -80,10 +81,10 @@ Press **Board** and a single local page opens, rebuilt from the task ledger, the
 
 ### Everything on the Board
 
-- **Overview**: four cards with sparklines (Sessions, Agent time, Cost, Tokens), a stacked chart by project that morphs between Agent time, Cost and Tokens, the Activity honeycomb, and the period switch 7d, 30d, 90d, All.
+- **Overview**: four cards with sparklines (Sessions, Agent time, Cost, Tokens), a stacked chart by project that morphs between Agent time, Cost and Tokens (hover a day for its three largest sessions: project, value and what the work was), the Activity honeycomb, and the period switch 7d, 30d, 90d, All.
 - **Projects** (on the Overview page, above Activity) is one table that is also the chart's legend: a click on a row shows or hides a project. Filters pick a category: Large, Medium, Small or Chats. The first three are scored from turns, cost, sessions, days of work and whether the project has a plan. A click on a Large project's name filters every section to that project.
 - **Context and limits**: context fill curves, fill rate, life before compaction, 5-hour window peaks, burn rate, weekly forecast, blocks.
-- **Reuse** (how often code was reused instead of written new), **Plans** (burn-up, velocity, projects without a plan), **Review and Audit**, and **Extras** (cache, tests, cost by model, working hours, expensive sessions, push backs, subagents).
+- **Reuse** (how often code was reused instead of written new), **Plans** (burn-up, velocity, projects without a plan), **Review and Audit** (runs by source: Ponytail, `/code-review`, `/security-review` and review or audit agents; a typed `/code-review` is counted when it ends, a background agent when it starts, and a review asked for in plain words and done without these is not counted), and **Extras** (cache, tests, cost by model, working hours, expensive sessions, push backs, subagents).
 - **Model Router**: savings estimated from the workers' tokens against the same tokens on the session's model (orders that ran, and all router workers), the matrix, a router report (corrections routed against kept, time to result, workers and their tokens, tier mix, tips) and the last decisions with the reason for each. Shadow mode rows show as "would route".
 - **Pages**: the sections are tabs, one page at a time. A project switcher in the header picks all projects or one of the large ones.
 - **Chats**: ad hoc chats (the app's `spare-*` and `scratch-*` folders, `sandbox`, a drive root) form one group, counted in sessions and never opened one by one.
@@ -142,6 +143,7 @@ The Board's own data is under `~/.config/ponytail/band` (`$XDG_CONFIG_HOME/ponyt
 - **The ledger** is one CSV per project and session (`<project>-<session>.csv`, and `<project>-import.csv` from `/ponytail band import`). The Board merges them. A text cell that starts with `=`, `+`, `-` or `@` gets a leading apostrophe, here and in the Board's CSV export, so a spreadsheet does not run it as a formula. Rows an earlier version wrote without a model get it from the session's transcript: a hook does this in the background when a session starts. A session whose transcript is gone stays without a model: the Board shows it as **Not recorded**.
 - **The event journal** is `events-YYYY-MM-DD-<session>.jsonl`, one file per session and day, with one line per turn, prompt, compaction, `/model` command, subagent turn and review or audit run. It never stores prompt text, only counts and flags. History starts the day the journal is first written.
 - **The router's log** is `~/.claude/cache/router/audit.jsonl`, written by the built-in router (or by the original plugin while that one is enabled).
+- **Session notes** are optional, in `notes.json` next to the ledger: a ledger row key to a few words, shown instead of the session's title when you hover the chart. The mod only reads the file, and no export carries the notes.
 - **Labelled prompts** are in `~/.claude/cache/router/labels.jsonl`: the text and label of each `#label=` prompt, kept until you delete the file. It is the only prompt text the router keeps.
 - **Limit readings** are `limits-<session>.json`, one small file per session with its last usage-limit figures and their time. Files older than eight days are removed when a session starts.
 

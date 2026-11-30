@@ -10,6 +10,8 @@ type Options = { readonly [field: string]: unknown }
 export const EMPTY_LIVE: Live = { branch: '', root: '', limits: [], tasks: null, prompts: 0, compactions: 0 }
 
 export const live = atom({ plugin: 'unified-band', key: 'live' } as const, EMPTY_LIVE)
+// The plan file as last read. Its own value, so the band's timer does not redraw the pane.
+const planText = atom({ plugin: 'unified-band', key: 'plan' } as const, '')
 
 // What the model router decided in this session, read from the audit log it writes. Absent log: the router has never run.
 // shortcut: $.fs.read refuses a log over 4 MiB (the built-in router rotates at 3 MiB; the original plugin at 5), then the card shows "No Log".
@@ -78,14 +80,25 @@ export async function syncOnTyping($: EngineInterface) {
   await syncLimits($)
 }
 
+async function readPlan($: EngineInterface, root: string, options: Options): Promise<string> {
+  const file = typeof options.progressFile === 'string' && options.progressFile !== '' ? options.progressFile : 'PLAN.md'
+  return $.fs.read(`${root}/${file}`).then(text => text as string).catch(() => '')
+}
+
+// Opens the pane on the plan as it is now; register.tsx draws it.
+export async function openPlan($: EngineInterface, options: Options) {
+  const plan = await readPlan($, (await read($, live)).root, options)
+  await update($, planText, () => plan)
+  await $.ui.open({ id: 'plan', title: 'Plan' })
+}
+
 // Pulls everything this band shows that is not Ponytail's: branch, usage, context and the checklist.
 export async function refresh($: EngineInterface, options: Options) {
   const usage = await $.session.usage().catch(() => undefined)
   const repo = await $.session.repo().catch(() => null)
   const root = repo?.root ?? (await $.session.cwd())
   const git = await $.process.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD']).catch(() => undefined)
-  const file = typeof options.progressFile === 'string' && options.progressFile !== '' ? options.progressFile : 'PLAN.md'
-  const text = await $.fs.read(`${root}/${file}`).catch(() => '')
+  const text = await readPlan($, root, options)
   const boxes = text.match(/^\s*[-*]\s+\[[ xX]\]/gm) ?? []
   const done = boxes.filter(b => /x/i.test(b)).length
   const prompts = await $.session.turns().catch(() => 0)
@@ -103,12 +116,73 @@ export async function refresh($: EngineInterface, options: Options) {
     startedAt: usage?.startedAt,
     prompts,
   }))
+  await update($, planText, () => text)
 }
 
 
-// A review or audit asked for in this turn, and the edits made in it. Both start over when the turn ends.
-let pendingRun: 'review' | 'audit' | undefined
+// A review or audit asked for in this turn, the findings it reported, and the edits made in it. All start over when
+// the turn ends.
+let pendingRun: { kind: 'review' | 'audit'; source: string } | undefined
+let reported: Report | undefined
+// A typed /code-review runs in a fork of its own, with no prompt and no turn of this session: the command hook counts it.
+let typed_review: { reported?: Report } | undefined
+// A code-review Claude starts through its skill runs in a forked agent as well, inside a turn of this session.
+let ownFork = false
 let edits = 0
+
+type Report = { findings: number; high?: number }
+
+const REVIEWS = /^(?:unified-band:)?(ponytail-review|ponytail-audit|code-review|security-review)$/
+
+// A command or a skill, by name: a person types it or Claude starts it.
+export function noteReview(name: string) {
+  const found = REVIEWS.exec(name)?.[1]
+  if (found) pendingRun = { kind: found === 'ponytail-audit' ? 'audit' : 'review', source: found.startsWith('ponytail') ? 'ponytail' : found }
+}
+
+// The findings report of /code-review. A report with outcomes repeats an earlier one after fixes. An agent's report
+// counts only for the typed command it is running; elsewhere the agent is a run of its own.
+export function noteReport(findings: readonly { severity?: string; outcome?: string }[], fromAgent = false) {
+  if (findings.some(f => f.outcome !== undefined)) return
+  // Without severities nobody said how many must be fixed.
+  const report = { findings: findings.length, high: findings.some(f => f.severity !== undefined) ? findings.filter(f => f.severity === 'important').length : undefined }
+  if (typed_review) typed_review.reported = report
+  else if (!fromAgent || ownFork) reported = report
+}
+
+// Runs the code-review skill Claude started: the report of its fork belongs to this turn. A failed start keeps none.
+export async function aroundOwnReview<T extends { deny?: unknown; isError?: boolean }>(run: () => Promise<T>): Promise<T> {
+  const before = reported
+  let ran: T | undefined
+  ownFork = true
+  try {
+    ran = await run()
+    return ran
+  } finally {
+    ownFork = false
+    if (ran === undefined || ran.deny !== undefined || ran.isError) reported = before
+  }
+}
+
+// Runs a typed /code-review and journals it when it is over.
+export async function aroundReview<T>($: EngineInterface, run: () => Promise<T>): Promise<T> {
+  const started = await $.clock.now()
+  const mine: { reported?: Report } = {}
+  typed_review = mine
+  const result = await run().finally(() => {
+    typed_review = undefined
+  })
+  const ms = (await $.clock.now()) - started
+  await logEvent($, { t: 'run', ...(await where($)), kind: 'review', source: 'code-review', ms, findings: mine.reported?.findings, high: mine.reported?.high }).catch(() => undefined)
+  return result
+}
+
+// An agent whose type names a review or an audit is a run of its own.
+export async function afterAgent($: EngineInterface, type: string, ms: number) {
+  // The word must begin there: a preview runner is no review.
+  const kind = /(?<![a-z])audit/i.test(type) ? 'audit' : /(?<![a-z])review/i.test(type) ? 'review' : undefined
+  if (kind) await logEvent($, { t: 'run', ...(await where($)), kind, source: 'agent', agent: type.slice(0, 80), ms })
+}
 
 // Called by the tool hook for every edit that lands in the project.
 export const countEdit = () => {
@@ -123,8 +197,9 @@ async function where($: EngineInterface) {
 // A prompt: whether a review or audit was asked for, and whether it was a short push back on the last answer.
 export async function afterPrompt($: EngineInterface, e: { text: string }) {
   const text = e.text.trim()
-  const run = /^[/@$](?:unified-band:)?ponytail-(review|audit)\b/.exec(text)
-  if (run) pendingRun = run[1] === 'audit' ? 'audit' : 'review'
+  const command = /^[/$]([\w:-]+)(?=\s|$)/.exec(text)?.[1]
+  // A typed /code-review is counted by its command hook alone: counted here too, it would show up again a turn later.
+  if (command && command !== 'code-review') noteReview(command)
   if (text === '' || text.startsWith('/')) return
   const words = text.split(/\s+/).length
   await logEvent($, { t: 'prompt', ...(await where($)), words, neg: words <= 6 && NEGATIVE.test(text) })
@@ -151,7 +226,7 @@ export async function afterTurn($: EngineInterface, e: TurnCompleteInput, option
   const five = own.find(x => x.kind === 'five_hour')
   const seven = own.find(x => x.kind === 'seven_day')
   const hit = RESULT.exec(e.text ?? '')
-  const kind = hit ? hit[1] : pendingRun
+  const kind = hit ? hit[1] : (pendingRun?.kind ?? (reported ? 'review' : undefined))
   await logEvent($, {
     t: 'turn',
     ...w,
@@ -180,13 +255,16 @@ export async function afterTurn($: EngineInterface, e: TurnCompleteInput, option
       t: 'run',
       ...w,
       kind,
+      // Ponytail ends its report with the result line; a findings report without a command is /code-review's.
+      source: hit ? 'ponytail' : (pendingRun?.source ?? 'code-review'),
       ms: e.durationMs,
-      findings: hit ? Number(hit[2]) : undefined,
-      high: hit && hit[3] !== undefined ? Number(hit[3]) : undefined,
+      findings: hit ? Number(hit[2]) : reported?.findings,
+      high: hit ? (hit[3] !== undefined ? Number(hit[3]) : undefined) : reported?.high,
       edits,
     })
   }
   pendingRun = undefined
+  reported = undefined
   edits = 0
 }
 

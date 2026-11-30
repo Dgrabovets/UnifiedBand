@@ -480,6 +480,61 @@ The owner put every item that waited for a choice into scope on 29 November, wit
 - [x] More languages (word lists not reviewed by a native speaker; no traditional Chinese)
 - [ ] Seen in a live session: the question before a dearer worker, one judged prompt, one labelled prompt
 
+The owner chose the variants for stages 27 to 29 on 30 November (notes beside titles; the plan in a pane; every review counted). The specs below were written and built the same day and wait for the owner's look.
+
+### 27. Session notes on the chart (S)
+
+**Problem.** The chart shows how much a day cost, not what the work was. A project's name does not say it: sessions started in a parent folder look alike.
+
+**Is code needed?** Yes. The titles are already on the page; nothing shows them on the chart.
+
+**Decisions.**
+
+- Hovering a day lists its three largest sessions by the chart's metric: project, value and a few words. The words are the session's note, else its title. A line says how many more sessions the day had.
+- Notes live in `notes.json` beside the ledger: a row key to a few words. A missing or broken file means no notes. The mod only reads it.
+- Notes never leave the page: no export and no share card carries them.
+
+**Testing.** The rows of a day (order, note before title), `notes.json` read and a broken one ignored, raw data without notes.
+
+- [x] Notes on the chart (checked in a browser with invented notes)
+
+### 28. The plan in a pane (S)
+
+**Problem.** The band shows how much of the plan is done; reading the plan means leaving the app.
+
+**Is code needed?** Yes.
+
+**Decisions.**
+
+- A **Plan** button in the Project cell, only when the plan file has checkboxes. It opens a side pane that draws the file as formatted text, read-only.
+- The pane shows the file as read at the press and after every turn. A very long file is cut, with a line saying so. Its text is a value of its own, so the band's timer does not redraw the pane.
+
+**Testing.** The button, the pane's text, no button without a plan.
+
+- [x] Button and pane
+- [ ] Seen in the desktop app
+
+### 29. Every review counted (M)
+
+**Problem.** The Review and Audit page counts only Ponytail's review and audit.
+
+**Is code needed?** Yes.
+
+**Decisions.**
+
+- Counted: Ponytail, `/code-review` and `/security-review` (typed or started by Claude), and agents whose type names a review or an audit. A run records its source.
+- Findings come from Ponytail's result line and from the findings report of `/code-review`; other sources have none.
+- Only calls that ran are counted. A typed `/code-review` runs apart from the session's turns, so it is journaled when the command ends, with the report made while it ran. A code-review Claude starts through its skill runs in a fork as well: that fork's report belongs to the turn. A report from any other agent adds nothing: the agent is the run. Only a run logged with its turn counts towards the average cost.
+- Checked in a headless session against a stand-in model: a typed `/code-review`, a skill-started one, a typed `/security-review` and a reviewer agent gave one row each. The desktop app was not checked.
+- A background agent is counted when it starts.
+- The page gains **By source**. Older rows count as Ponytail. A review asked for in plain words and done without these is not counted.
+
+**Testing.** Each source through the hooks, findings from the report, the page's numbers.
+
+- [x] Journal the sources
+- [x] By source on the Board
+- [ ] Seen in a live session
+
 ## Decisions
 
 1. Project categories: option C (points), plus a page for every large project.

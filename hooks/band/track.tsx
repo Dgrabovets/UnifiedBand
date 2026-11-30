@@ -5,7 +5,7 @@ import { boardHtml, tasksFrom } from './board'
 import type { Band } from '../../types'
 import { boardExtra, noteLiveModel } from './events'
 import { judgePrompt } from './judge'
-import { afterPrompt, afterTurn, countEdit, refresh, startTicking, stopTicking, syncLimits } from './live'
+import { afterAgent, afterPrompt, afterTurn, aroundOwnReview, aroundReview, countEdit, noteReport, noteReview, refresh, startTicking, stopTicking, syncLimits } from './live'
 import {
   GREP_DEFS,
   NO_TOKENS,
@@ -218,6 +218,8 @@ export const track: Register = (on, options) => {
     return result
   }).catch(($, e, next) => next(e))
 
+  on('command.run', { command: 'code-review' }, async ($, e, next) => aroundReview($, () => next(e))).catch(($, e, next) => next(e))
+
   // /clear starts a new task: the counters start over, the cost baseline stays.
   on('session.end', async ($, e, next) => {
     // /clear and /resume go on in the same process with no new session.start, so the timer stays.
@@ -243,6 +245,17 @@ export const track: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', async ($, e, next) => {
+    // Reviews Claude starts itself, review agents, and the findings /code-review reports: only calls that ran count.
+    if (e.tool === 'Skill' || e.tool === 'ReportFindings' || e.tool === 'Agent') {
+      const started = await $.clock.now()
+      const forks = e.tool === 'Skill' && e.agentId === undefined && /^(unified-band:)?code-review$/.test(String(e.skill))
+      const ran = forks ? await aroundOwnReview(async () => next(e)) : await next(e)
+      if (ran.deny !== undefined || ran.isError) return ran
+      if (e.tool === 'Skill' && e.agentId === undefined) noteReview(String(e.skill))
+      if (e.tool === 'ReportFindings') noteReport(e.findings ?? [], e.agentId !== undefined)
+      if (e.tool === 'Agent') await afterAgent($, String(e.subagent_type ?? ''), (await $.clock.now()) - started).catch(() => undefined)
+      return ran
+    }
     if (e.tool === 'Bash') {
       const ran = await next(e)
       if (ran.deny === undefined && isTestCommand(e.command)) {
