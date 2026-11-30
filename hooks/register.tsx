@@ -239,20 +239,21 @@ export const register: Register = (on, options) => {
       const color = percent === undefined ? undefined : tone(percent)
       return (
         <Box key={k} flexDirection="row" alignItems="center">
-          <Box width="19%">
+          <Box width="19%" flexShrink={0}>
             <Text dimColor wrap="truncate-end">
               {label}
             </Text>
           </Box>
-          <Box width="42%" flexDirection="column" paddingRight={2}>
+          <Box width="42%" flexShrink={0} flexDirection="column" paddingRight={2}>
             {meter(percent ?? 0, color)}
           </Box>
-          <Box width="9%">
+          <Box width="9%" flexShrink={0}>
             <Text bold color={color} wrap="truncate-end">
               {value}
             </Text>
           </Box>
-          <Box flexGrow={1}>
+          {/* A long reset line is cut here; left to the row, it would squeeze that row's bar. */}
+          <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
             <Text dimColor wrap="truncate-end">
               {sub === '' ? ' ' : sub}
             </Text>
