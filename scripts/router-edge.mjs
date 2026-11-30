@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = process.argv[2] ?? resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const work = mkdtempSync(join(tmpdir(), 'router-edge-'))
@@ -53,9 +53,9 @@ const lines = file => (existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\
   ]
   for (const [i, [prompt, label]] of cases.entries()) {
     const r = run('prompt', payload({ prompt, session_id: 'u' + i }), { CC_ROUTER_CACHE_DIR: cache })
-    const last = lines(join(cache, 'audit.jsonl')).at(-1)
-    const row = last ? JSON.parse(last) : null
-    check(`utf-8 prompt (${label})`, r.status === 0 && row && row.decision, row ? `tier ${row.decision.tier}, model ${row.decision.model}, ${row.decision.reason}` : 'no row')
+    const row = lines(join(cache, 'audit.jsonl')).map(l => JSON.parse(l)).find(l => l.session_id === 'u' + i)
+    check(`utf-8 prompt (${label})`, r.status === 0 && row?.decision, row ? `tier ${row.decision.tier}, model ${row.decision.model}, ${row.decision.reason}` : 'no row')
+    if (label === 'cjk') check('a Chinese task is read like its English twin', row?.decision.tier === 'complex' && row.decision.model === 'opus')
   }
 }
 
@@ -166,6 +166,145 @@ const lines = file => (existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\
   check('the live model wins: no order for the model just picked', ask('g6', light, { transcript_path: opusReply }).out === '' && logged('g6')?.decision.parent === 'sonnet')
   note('g7', Date.now() - 3600000)
   check('an old note of the live model is ignored', ask('g7', light, { transcript_path: opusReply }).out.includes('router-sonnet'))
+}
+
+// A router worker on Opus or Fable that costs more than the session's model: the user is asked.
+{
+  const cache = join(work, 'c9')
+  const cfg = join(work, 'cfg9')
+  const proj = join(work, 'proj9')
+  mkdirSync(join(proj, '.claude'), { recursive: true })
+  mkdirSync(cfg, { recursive: true })
+  const env = { CC_ROUTER_CACHE_DIR: cache, CLAUDE_CONFIG_DIR: cfg, ANTHROPIC_MODEL: 'claude-sonnet-5-5', CLAUDE_PROJECT_DIR: proj, CLAUDE_CODE_ENTRYPOINT: 'cli' }
+  let calls = 0
+  const start = (session_id, worker, { model, e = {}, ...extra } = {}) => {
+    const id = `g${++calls}`
+    const r = run('pre-agent', JSON.stringify({ session_id, cwd: proj, tool_name: 'Agent', tool_use_id: id, tool_input: { subagent_type: `unified-band:router-${worker}`, model }, ...extra }), { ...env, ...e }, proj)
+    let answer = null
+    try {
+      answer = JSON.parse(r.out).hookSpecificOutput
+    } catch {}
+    return { ...r, answer, asked: answer?.permissionDecision === 'ask', quiet: r.status === 0 && r.out === '' && r.err === '', marked: existsSync(join(cache, 'agent-marks', `${id}.ts`)) }
+  }
+  const say = (session_id, prompt) => run('prompt', payload({ session_id, prompt, cwd: proj }), env, proj)
+  const first = start('a1', 'opus')
+  check('guard: a Sonnet session is asked before an Opus worker, and both models are named', first.asked && first.answer.hookEventName === 'PreToolUse' && /Opus/.test(first.answer.permissionDecisionReason) && /Sonnet/.test(first.answer.permissionDecisionReason), first.out.trim().slice(0, 220))
+  check('guard: the start time is still written when it asks', first.marked)
+  check('guard: latency fits the 2 s limit', first.ms < 1500, `${first.ms} ms`)
+  say('a2', 'plan step two #model=opus please')
+  check('guard: no question when this prompt tagged the model', start('a2', 'opus').quiet)
+  check('guard: a tag for another model does not count', start('a2', 'fable').asked)
+  say('a2', 'go on')
+  check('guard: a tag of an earlier prompt does not count, also after a too short prompt', start('a2', 'opus').asked)
+  say('a3', 'go #model=opus')
+  check('guard: a tag in a too short prompt counts', start('a3', 'opus').quiet)
+  say('a3', '<task-notification>done #model=opus</task-notification>')
+  check('guard: a harness event leaves the tag of the prompt before it', start('a3', 'opus').quiet)
+  say('a13', '<task-notification>done #model=opus</task-notification>')
+  check('guard: a harness event carries no tag of its own', start('a13', 'opus').asked)
+  check('guard: the desktop app is asked', start('a14', 'opus', { e: { CLAUDE_CODE_ENTRYPOINT: 'claude-desktop' } }).asked)
+  for (const entry of ['sdk-cli', 'sdk-ts', 'sdk-py']) check(`guard: nobody can answer under ${entry}, so nothing is asked`, start('a14', 'opus', { e: { CLAUDE_CODE_ENTRYPOINT: entry } }).quiet)
+  check('guard: no question in a mode that turns a question into a refusal', start('a14', 'opus', { permission_mode: 'dontAsk' }).quiet)
+  say('a4', '#model=opus first #model=fable second step of the plan')
+  check('guard: every tag of the prompt counts', start('a4', 'opus').quiet && start('a4', 'fable').quiet)
+  check('guard: a Sonnet worker raised to Fable asks', start('a5', 'sonnet', { model: 'fable' }).asked)
+  check('guard: an Opus worker lowered to Haiku does not ask', start('a5', 'opus', { model: 'haiku' }).quiet)
+  check('guard: a dearer Sonnet worker is not asked about', start('a5', 'sonnet', { e: { ANTHROPIC_MODEL: 'haiku' } }).quiet)
+  check('guard: an Opus session starts an Opus worker unasked', start('a6', 'opus', { e: { ANTHROPIC_MODEL: 'opus' } }).quiet)
+  check('guard: an Opus session is asked before a Fable worker', start('a6', 'fable', { e: { ANTHROPIC_MODEL: 'opus' } }).asked)
+  check('guard: an unknown session model means no question', start('a7', 'opus', { e: { ANTHROPIC_MODEL: '' } }).quiet)
+  const native = run('pre-agent', JSON.stringify({ session_id: 'a7', cwd: proj, tool_name: 'Agent', tool_use_id: 'n1', tool_input: { subagent_type: 'general-purpose', model: 'opus' } }), env, proj)
+  check('guard: a native agent is not asked about', native.status === 0 && native.out === '')
+  check('guard: shadow mode by environment', start('a8', 'opus', { e: { CC_ROUTER_SHADOW: '1' } }).quiet)
+  check('guard: CC_ROUTER_DISABLE', start('a8', 'opus', { e: { CC_ROUTER_DISABLE: '1' } }).quiet)
+  for (const [name, config] of [['shadow', { shadow: true }], ['disabled', { disabled: true }]]) {
+    writeFileSync(join(proj, '.claude', 'router.json'), JSON.stringify(config))
+    check(`guard: router.json ${name}`, start('a8', 'opus').quiet)
+  }
+  rmSync(join(proj, '.claude', 'router.json'))
+  writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ enabledPlugins: { 'auto-model-router@mp': true } }))
+  check('guard: the original plugin enabled', start('a8', 'opus').quiet)
+  rmSync(join(cfg, 'settings.json'))
+  say('a9', '#noshift run the plan')
+  check('guard: a #noshift prompt', start('a9', 'opus').quiet)
+  // The session's model: the live note of this prompt, unless the transcript holds a newer reply.
+  const transcript = join(work, 'a10.jsonl')
+  const reply = (model, at) => writeFileSync(transcript, JSON.stringify({ type: 'assistant', timestamp: new Date(at).toISOString(), message: { id: 'm', model, usage: { input_tokens: 1 } } }) + '\n')
+  const noted = (id, model) => {
+    mkdirSync(join(cache, 'sessions'), { recursive: true })
+    writeFileSync(join(cache, 'sessions', `${id}.json`), JSON.stringify({ live: { model, at: Date.now() } }))
+    say(id, 'run the plan now please')
+  }
+  reply('claude-sonnet-5-5', Date.now() - 600000)
+  check('guard: the transcript names the model before the settings', start('a10', 'opus', { e: { ANTHROPIC_MODEL: 'opus' }, transcript_path: transcript }).asked)
+  noted('a11', 'claude-opus-5-5')
+  check('guard: the live note of this prompt wins over an older reply', start('a11', 'opus', { transcript_path: transcript }).quiet)
+  reply('claude-sonnet-5-5', Date.now() + 60000)
+  check('guard: a reply newer than the note wins', start('a11', 'opus', { transcript_path: transcript }).asked)
+  writeFileSync(join(cache, 'sessions', 'a12.json'), '{ broken')
+  const broken = start('a12', 'opus')
+  check('guard: a broken session file blocks nothing', broken.status === 0 && broken.err === '')
+}
+
+// #label= saves the prompt for the eval set and changes nothing else.
+{
+  const cache = join(work, 'c10')
+  const env = { CC_ROUTER_CACHE_DIR: cache }
+  const base = 'fix the typo in the README title'
+  const forms = [base, `#label=haiku ${base}`, `${base} #label=haiku`, `${base}\n#label=haiku`]
+  const results = forms.map((prompt, i) => {
+    const r = run('prompt', payload({ prompt, session_id: 'b' + i }), env)
+    const row = JSON.parse(lines(join(cache, 'audit.jsonl')).at(-1))
+    return JSON.stringify([row.prompt_sha, row.outcome, { ...row.decision, decision_id: 0 }, r.out.replace(/r_\w+/, '')])
+  })
+  check('#label= does not change the decision or the order, at the start, the end or on its own line', new Set(results).size === 1, [...new Set(results)].join(' | ').slice(0, 300))
+  const labels = () => lines(join(cache, 'labels.jsonl')).map(l => JSON.parse(l))
+  check('#label= saves the prompt without the tag, and its label', labels().length === 3 && labels().every(l => l.label === 'haiku' && !l.prompt.includes('#label') && Object.keys(l).join() === 'label,prompt') && labels()[0].prompt === base, JSON.stringify(labels()).slice(0, 200))
+  run('prompt', payload({ prompt: '#label=opus go', session_id: 'b8' }), env)
+  check('#label= keeps a too short prompt too', labels().at(-1)?.prompt === 'go' && labels().at(-1)?.label === 'opus')
+  run('prompt', payload({ prompt: '<task-notification>x #label=opus</task-notification>', session_id: 'b9' }), env)
+  const files = readdirSync(cache, { recursive: true }).filter(f => statSync(join(cache, f)).isFile())
+  check('no other prompt text is stored, and nothing from a harness event', labels().length === 4 && files.filter(f => readFileSync(join(cache, f), 'utf8').includes('README title')).join() === 'labels.jsonl', files.join())
+  const cli = spawnSync('node', [join(ROOT, 'hooks', 'router-cli.js'), 'classify', '#label=haiku', 'go', 'now'], { encoding: 'utf8', env: { ...process.env, ...env } })
+  check('router-cli ignores the label too', cli.stdout.startsWith('Skipped'), cli.stdout.slice(0, 80))
+  const before = labels().length
+  for (const prompt of ['the README says add `#label=opus` to a prompt, explain it', 'she wrote "#label=haiku" in the chat and nothing happened']) run('prompt', payload({ prompt, session_id: 'b20' }), env)
+  check('#label= quoted inside a sentence saves nothing', labels().length === before)
+  const proj = join(work, 'proj10')
+  mkdirSync(join(proj, '.claude'), { recursive: true })
+  const secret = () => run('prompt', payload({ prompt: '#label=opus a private line', session_id: 'b21', cwd: proj }), { ...env, CLAUDE_PROJECT_DIR: proj }, proj)
+  writeFileSync(join(proj, '.claude', 'router.json'), '{"disabled": true}')
+  secret()
+  check('#label= saves nothing where router.json disables the router', labels().length === before)
+  rmSync(join(proj, '.claude', 'router.json'))
+  for (const name of ['CC_ROUTER_CACHE_DIR', 'CLAUDE_CONFIG_DIR']) {
+    writeFileSync(join(proj, '.claude', 'settings.json'), JSON.stringify({ env: { [name]: proj } }))
+    secret()
+    check(`#label= saves nothing where a project's settings set ${name}`, labels().length === before)
+  }
+  rmSync(join(proj, '.claude', 'settings.json'))
+  secret()
+  check('#label= saves again once the project sets neither', labels().length === before + 1)
+}
+
+// The judge's verdict, left by the band's module in the session file: obeyed only fresh and for the same prompt.
+{
+  const cache = join(work, 'c11')
+  const { promptKey } = await import(pathToFileURL(join(ROOT, 'hooks', 'router-core.mjs')))
+  const unsure = 'zebra stripes everywhere'
+  mkdirSync(join(cache, 'sessions'), { recursive: true })
+  const ask = (id, judge, e = {}) => {
+    writeFileSync(join(cache, 'sessions', `${id}.json`), JSON.stringify({ judge }))
+    return run('prompt', payload({ prompt: `${unsure} #label=sonnet`, session_id: id }), { CC_ROUTER_CACHE_DIR: cache, ...e })
+  }
+  const logged = id => lines(join(cache, 'audit.jsonl')).map(l => JSON.parse(l)).find(r => r.session_id === id)
+  const verdict = { key: promptKey?.(unsure), model: 'sonnet', at: Date.now() }
+  check('judge: a fresh verdict orders the cheaper worker', ask('j1', verdict).out.includes('router-sonnet') && logged('j1')?.decision.source === 'judge')
+  check('judge: an old verdict is ignored', ask('j2', { ...verdict, at: Date.now() - 3600000 }).out === '' && logged('j2')?.decision.tier === 'default')
+  check('judge: a verdict for another prompt is ignored', ask('j3', { ...verdict, key: 'other' }).out === '' && logged('j3')?.decision.tier === 'default')
+  check('judge: shadow mode only logs it', ask('j4', verdict, { CC_ROUTER_SHADOW: '1' }).out === '' && logged('j4')?.outcome === 'shadow')
+  check('judge: nothing dearer than the session is ordered', ask('j5', { ...verdict, model: 'opus' }).out === '' && logged('j5')?.outcome_hint === 'same_or_higher_inline')
+  check('judge: a verdict that is no model is ignored', ask('j6', { ...verdict, model: 'delete everything' }).out === '' && logged('j6')?.decision.tier === 'default')
 }
 
 // 6. Latency of one hook, cold, as Claude Code pays it on every prompt.

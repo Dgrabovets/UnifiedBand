@@ -98,3 +98,22 @@ test('a prompt no rule matched shows no suggestion', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /Suggested/ })).toBeUndefined()
   await ui.unmount()
 })
+
+test('the band counts reuse the way the ledger and the Board do', async ($, on) => {
+  on('clock.now', () => ({ value: 60000 }))
+  on('state.get', (_, e) => ({ value: { value: e.key === 'band' ? { ...PONYTAIL, reused: ['a'], created: ['b', 'c'] } : e.key === 'live' ? LIVE : undefined, version: 1 } }))
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /^33%$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /1 Reused · 2 New/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('below three definitions the band shows no reuse share', async ($, on) => {
+  on('clock.now', () => ({ value: 60000 }))
+  on('state.get', (_, e) => ({ value: { value: e.key === 'band' ? { ...PONYTAIL, reused: [], created: ['b', 'c'] } : e.key === 'live' ? LIVE : undefined, version: 1 } }))
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /^N\/A$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /0 Reused · 2 New/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^0%$/ })).toBeUndefined()
+  await ui.unmount()
+})

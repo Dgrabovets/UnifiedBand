@@ -1,6 +1,7 @@
 // Pure helpers for the band: no `$`, so the tests call them directly.
 
-import { parseCsv } from './board'
+import { parseCsv, unguard } from './board'
+import { guardCell } from './board-stats'
 import type { Band, Tokens } from './types'
 
 // Same skip rules as ponytail-map.js: tests, vendored and generated code are not "reuse".
@@ -230,7 +231,7 @@ export function resume(b: Band, csv: string, key: string): Band {
   const output = Number(at('tokens_output')) || 0
   return {
     ...b,
-    name: b.name || at('name'),
+    name: b.name || unguard(at('name')),
     // Kept, so a turn that cannot read the transcript does not write the row without a model.
     model: b.model || at('model'),
     busyMs: Math.max(b.busyMs, (Number(at('agent_minutes')) || 0) * 60000),
@@ -264,7 +265,7 @@ export function snapshot(b: Band, startedAt: number): Snapshot {
 export const CSV_HEADER = 'key,started,project,name,cost_usd,turns,agent_minutes,tokens_total,tokens_output,reuse_pct,reused,new,callers_open,tests,level,model'
 
 const csvField = (v: string | number | null) => {
-  const s = v === null ? '' : String(v)
+  const s = v === null ? '' : String(guardCell(v))
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 

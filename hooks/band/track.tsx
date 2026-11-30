@@ -4,6 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { boardHtml, tasksFrom } from './board'
 import type { Band } from '../../types'
 import { boardExtra, noteLiveModel } from './events'
+import { judgePrompt } from './judge'
 import { afterPrompt, afterTurn, countEdit, refresh, startTicking, stopTicking, syncLimits } from './live'
 import {
   GREP_DEFS,
@@ -235,8 +236,9 @@ export const track: Register = (on, options) => {
     // Not awaited: the prompt goes on at once.
     void syncLimits($).catch(() => undefined)
     await afterPrompt($, e)
-    // Before next(e), which runs the router's prompt hook.
-    await noteLiveModel($).catch(() => undefined)
+    // Both before next(e), which runs the router's prompt hook. The judge first: the note's time counts from here.
+    const verdict = await judgePrompt($, e).catch(() => undefined)
+    await noteLiveModel($, verdict).catch(() => undefined)
     return next(e)
   }).catch(($, e, next) => next(e))
 

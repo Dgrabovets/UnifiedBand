@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { categorize, maskTree, contextStats, extraStats, fiveStats, planStats, reuseStats, routerReport, routerStats, runStats, weeklyStats } from '../hooks/band/board-stats'
+import { categorize, guardCell, maskTree, nameMap, contextStats, extraStats, fiveStats, planStats, reuseStats, routerReport, routerStats, runStats, weeklyStats } from '../hooks/band/board-stats'
 
 const S = { contextStats, fiveStats, weeklyStats, reuseStats, routerReport, routerStats, planStats, runStats, categorize, extraStats }
 
@@ -121,4 +121,27 @@ test('maskTree swaps project names in values only, so a project called app keeps
   const doc = { app: 'Board', rows: [['app', 'Large'], ['Reuse', 'x']], title: 'Reuse', note: 'app one' }
   expect(maskTree(doc, map, false)).toEqual({ app: 'Board', rows: [['Project 1', 'Large'], ['Project 2', 'x']], title: 'Project 2', note: 'app one' })
   expect(maskTree({ projects: { app: { label: 'A' } } }, map, true)).toEqual({ projects: { 'Project 1': { label: 'A' } } })
+})
+
+test('hidden names cover every name board.json spells out, and never the Chats group', () => {
+  const config = { projects: { Atlas: { label: 'Atlas Web' }, Retired: { category: 'Small' } }, aliases: { 'atlas-old': 'Atlas', pet: 'Chats' }, chats: ['secret-box'] }
+  const map = nameMap(['Atlas', 'Chats', undefined], config)
+  expect(map.Atlas).toBe('Project 1')
+  expect(map['Atlas Web']).toBe('Project 1')
+  expect(map.Chats).toBeUndefined()
+  expect(JSON.stringify(maskTree(config, map, true))).not.toMatch(/atlas|retired|secret|pet/i)
+})
+
+test('a CSV cell that a spreadsheet would run as a formula gets an apostrophe, a number does not', () => {
+  for (const text of ['=1+1', '+cmd', '-cmd', '@sum']) expect(guardCell(text)).toBe(`'${text}`)
+  for (const text of ['-5', '+3.2', '-0.50', 'name', '', ' =x']) expect(guardCell(text)).toBe(text)
+  expect(guardCell(-5)).toBe(-5)
+  expect(guardCell(null)).toBe(null)
+})
+
+test('hidden names include a folder named only as an alias target and a label put on Chats', () => {
+  const map = nameMap([], { aliases: { old: 'OnlyTarget' }, projects: { Chats: { label: 'Private talks' } } })
+  expect(map.OnlyTarget).toBeDefined()
+  expect(map['Private talks']).toBeDefined()
+  expect(map.Chats).toBeUndefined()
 })

@@ -5,6 +5,7 @@ import type { Limit, Live } from '../types'
 import { EMPTY_LIVE, afterCompact, afterModelCommand, refresh, syncLimits, syncOnTyping } from './band/live'
 import { bandDir } from './band/events'
 import { mergeLimits, newestLimits, saveReading } from './band/limits'
+import { percent } from './band/metrics'
 import { track, writeBoard } from './band/track'
 
 const NAME = 'unified-band'
@@ -120,7 +121,7 @@ export const register: Register = (on, options) => {
     const now = await $.clock.now()
     const five = l.limits.find(x => x.kind === 'five_hour')
     const week = l.limits.find(x => x.kind === 'seven_day')
-    const reuse = b.created.length > 0 ? Math.round((b.reused.length / b.created.length) * 100) : undefined
+    const reuse = percent(b.reused.length, b.created.length)
     const tests =
       b.tests.state === 'pass'
         ? { value: `✓ ${b.tests.passed ?? ''}`.trim(), sub: 'After Last Change', color: 'success' as const }
@@ -276,7 +277,7 @@ export const register: Register = (on, options) => {
     const facts = (framed: boolean) => (
       <Box flexDirection="row" {...(framed ? { borderStyle: 'round', borderDimColor: true, paddingX: 1 } : {})}>
         {Cell({ k: 'tests', cols: 4, grow: 1, first: true, label: 'Tests', value: tests ? tests.value : 'Not Run', color: tests?.color, sub: tests ? tests.sub : 'No Test Command Seen' })}
-        {Cell({ k: 'reuse', cols: 4, grow: 1, label: 'Reuse', value: reuse !== undefined ? `${reuse}%` : 'N/A', sub: `${reuse !== undefined ? `${b.reused.length} Of ${b.created.length}` : 'No New Code'}${callers}` })}
+        {Cell({ k: 'reuse', cols: 4, grow: 1, label: 'Reuse', value: reuse !== undefined ? `${reuse}%` : 'N/A', sub: `${b.reused.length} Reused · ${b.created.length} New${callers}` })}
         {Cell({ k: 'router', cols: 4, grow: 1, label: 'Model Router', value: routerValue, color: router ? undefined : 'warning', sub: routerSub })}
         {Cell({ k: 'project', cols: 4, grow: 1, label: 'Project', value: pct !== undefined ? `${pct}%` : 'N/A', color: pct !== undefined ? 'success' : undefined, sub: l.tasks ? `${l.tasks.done} Of ${l.tasks.total} Done` : `No ${progressFile}` })}
       </Box>

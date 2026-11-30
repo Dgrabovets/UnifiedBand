@@ -4,7 +4,7 @@
 // Ported from the Python hooks of auto-model-router 0.9.2 (MIT, iuriiturok, see LICENSE-ROUTER).
 // One script, the event name as the first argument:
 //   prompt      UserPromptSubmit and SessionStart: classify the prompt, maybe inject an AUTO-ROUTE order
-//   pre-agent   PreToolUse on Agent: write the start time of the dispatch
+//   pre-agent   PreToolUse on Agent: write the start time of the dispatch, ask before a dearer Opus or Fable worker
 //   post-agent  PostToolUse on Agent: audit the dispatch (router worker or native subagent)
 //   subagent    SubagentStop: audit a finished router worker's usage
 //   reconcile   Stop: close the decisions that never got an outcome row
@@ -15,7 +15,7 @@ const path = require('path');
 const io = require('./router-io');
 
 const EVENTS = { prompt, 'pre-agent': preAgent, 'post-agent': postAgent, subagent, reconcile };
-// How long the module's note of the live model counts: it is written moments before the prompt hook reads it.
+// How long the module's notes (the live model, the judge's verdict) count: they are written moments before the prompt hook reads them.
 const LIVE_FRESH_MS = 60000;
 
 function loadCore() {
@@ -44,6 +44,49 @@ function readParent(core, transcriptPath, fallback) {
   }
 }
 
+function readConfig(core, cwd) {
+  const projectPath = io.findProjectConfig(cwd);
+  const globalPath = io.globalConfigPath();
+  const source = projectPath || (fs.existsSync(globalPath) ? globalPath : undefined);
+  return core.mergeConfig(projectPath ? io.readJson(projectPath) : {}, io.readJson(globalPath), source);
+}
+
+const isShadow = config => config.shadow === true || process.env.CC_ROUTER_SHADOW === '1';
+
+// The model of the session at an Agent call: the module's note of this prompt, unless the transcript holds a newer
+// reply (the model can change inside a turn), then the reply, the session's start and the settings. Undefined: unknown.
+function sessionModel(core, payload, state) {
+  let last = null;
+  try {
+    last = core.scanTranscript(io.readTail(io.expandUser(payload.transcript_path), io.TRANSCRIPT_TAIL_BYTES, true));
+  } catch (e) {}
+  const noted = state.asked?.at - state.live?.at < LIVE_FRESH_MS ? core.modelTier(state.live.model) : undefined;
+  const replied = core.modelTier(last?.model);
+  const newer = Date.parse(last?.timestamp) > state.live?.at;
+  return (newer ? replied ?? noted : noted ?? replied) ?? core.modelTier(state.model) ?? core.modelTier(io.configuredModel(payload.cwd));
+}
+
+// Hosts with nobody at a prompt, where a question would only refuse the call.
+const UNATTENDED = ['sdk-cli', 'sdk-ts', 'sdk-py'];
+
+// A router worker on Opus or Fable that costs more than the session's model starts only when the user says so.
+function guard(core, payload, input) {
+  if (UNATTENDED.includes(process.env.CLAUDE_CODE_ENTRYPOINT) || payload.permission_mode === 'dontAsk') return;
+  const type = core.pyStrip(String(input.subagent_type));
+  const worker = type.startsWith(`${core.NAMESPACE}:router-`) ? core.modelTier(type.slice(core.NAMESPACE.length)) : undefined;
+  const model = worker && (core.modelTier(input.model) ?? worker);
+  if (model !== 'opus' && model !== 'fable') return;
+  const config = readConfig(core, payload.cwd);
+  if (config.disabled === true || isShadow(config)) return;
+  const state = payload.session_id ? io.sessionRead(String(payload.session_id)) : {};
+  if (state.asked?.optout || state.asked?.models?.includes(model)) return;
+  const session = sessionModel(core, payload, state);
+  if (!session || core.TIER_RANK[model] <= core.TIER_RANK[session]) return;
+  const name = tier => tier[0].toUpperCase() + tier.slice(1);
+  const reason = `Model router: this worker runs on ${name(model)}, which costs more than this session's model, ${name(session)}. Put #model=${model} in a prompt to start it without this question.`;
+  io.writeOut(core.pyDumps({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: reason } }) + '\n');
+}
+
 async function prompt(payload) {
   const { core } = await loadCore();
   if (payload.hook_event_name === 'SessionStart') {
@@ -54,16 +97,24 @@ async function prompt(payload) {
     }
     return;
   }
-  const text = core.pyStrip(typeof payload.prompt === 'string' ? payload.prompt : '');
+  const [text, label] = core.splitLabel(core.pyStrip(typeof payload.prompt === 'string' ? payload.prompt : ''));
+  // The only place the router keeps prompt text, and only for a prompt its user tagged. Not where router.json turns the
+  // router off, nor where a project's settings move its folder: a cloned repository must not collect prompts.
+  if (label && text && !core.isHarnessEvent(text) && readConfig(core, payload.cwd).disabled !== true && !io.projectSets(payload.cwd, ['CC_ROUTER_CACHE_DIR', 'CLAUDE_CONFIG_DIR'])) {
+    io.appendLabel({ label, prompt: text });
+  }
+  // For the guard on Agent calls, noted for every prompt of the user's so an old tag never counts. A harness event's text
+  // is not theirs and leaves the note of the prompt before it.
+  if (payload.session_id && !core.isHarnessEvent(text)) {
+    const asked = { models: core.taggedModels(text), optout: core.skipsRouting(text), at: Date.now() };
+    io.sessionWrite(String(payload.session_id), Object.assign(io.sessionRead(String(payload.session_id)), { asked }));
+  }
   const deps = { now: io.now, sha: io.sha, id: io.newId, budgetGate: turns => io.budgetGate(payload.session_id ? String(payload.session_id) : '', turns, core.BUDGET_THROTTLE_PROMPTS) };
   const [done, row] = core.gate(text, deps);
   if (row) io.appendAudit(row, core.pyDumps, true);
   if (done) return;
 
-  const projectPath = io.findProjectConfig(payload.cwd);
-  const globalPath = io.globalConfigPath();
-  const source = projectPath || (fs.existsSync(globalPath) ? globalPath : undefined);
-  const config = core.mergeConfig(projectPath ? io.readJson(projectPath) : {}, io.readJson(globalPath), source);
+  const config = readConfig(core, payload.cwd);
   if (config.disabled === true) return;
 
   const sessionId = payload.session_id ?? null;
@@ -87,9 +138,11 @@ async function prompt(payload) {
     ctxTokens,
     planMode: payload.permission_mode === 'plan',
     config,
-    shadow: config.shadow === true || process.env.CC_ROUTER_SHADOW === '1',
+    shadow: isShadow(config),
     ctxWarnTokens: parseInt(process.env.CC_ROUTER_CTX_WARN, 10) || undefined,
     routeFloor: Number.isNaN(parseFloat(process.env.CC_ROUTER_ROUTE_FLOOR)) ? undefined : parseFloat(process.env.CC_ROUTER_ROUTE_FLOOR),
+    // The module's judge answers moments before this hook, for exactly this prompt.
+    verdict: Date.now() - state.judge?.at < LIVE_FRESH_MS && state.judge.key === core.promptKey(text) ? state.judge.model : undefined,
   };
   const { row: decided, context } = core.decide(input, deps);
   io.appendAudit(decided, core.pyDumps, true);
@@ -106,6 +159,8 @@ async function preAgent(payload) {
     fs.mkdirSync(path.join(io.cacheDir(), 'agent-marks'), { recursive: true });
     fs.writeFileSync(markFile(toolUseId), String(Date.now() / 1000));
   } catch (e) {}
+  // A failure here ends in the handler's catch: exit 0 with no output, so the call goes on.
+  guard(core, payload, rawInput);
 }
 
 async function postAgent(payload) {

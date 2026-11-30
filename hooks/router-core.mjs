@@ -15,6 +15,8 @@ export const MODEL_TIERS = {
 export const TIER_RANK = Object.fromEntries(Object.keys(MODEL_TIERS).map((name, i) => [name, i]))
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh']
 export const DEFAULT_PARENT_MODEL = 'opus'
+// What the judge may answer: Fable stays manual.
+export const JUDGE_PICKS = ['haiku', 'sonnet', 'opus']
 export const SYNTHETIC_MODEL = '<synthetic>'
 export const NAMESPACE = 'unified-band'
 export const BUDGET_THROTTLE_PROMPTS = 10
@@ -27,73 +29,132 @@ const B = `(?:(?<=[${WORD}])(?![${WORD}])|(?<![${WORD}])(?=[${WORD}]))`
 // Python's ^ with re.M: the start, or right after a \n (JS also breaks on \r and U+2028).
 const LINE = '(?<![^\\n])'
 const re = (source, flags = 'u') => new RegExp(source, flags)
-// Russian is matched by stems (a verb has many endings), so a stem takes any letters after it.
-// This is the one place the port goes beyond the Python original, which knew English words only:
-// a Russian prompt gets the decision its English translation would get (tests/router-russian.test.ts).
+// Russian and German are matched by stems (a verb has many endings), so a stem takes any letters after it; a German
+// stem must not begin an English word. Chinese and Japanese are written without spaces, where no word boundary falls,
+// so their words stand outside the boundaries and are found anywhere.
+// This is where the port goes beyond the Python original, which knew English words only: a prompt in one of these
+// languages gets the decision its English translation would get (tests/router-russian.test.ts, router-languages.test.ts).
 const RW = `[${WORD}]*`
 const ru = stems => stems.map(stem => stem.replaceAll('*', RW)).join('|')
+const de = ru
+// A German verb whose particle closes the clause: "schreibe das Modul um".
+const split = (verbs, particle) => `(?:${verbs})e?(?=[^!?\\n]{0,200}? ${particle}(?![${WORD}])(?= und |[${SPACE}]*(?:[.,;:!?]|$)))`
+const GERMAN_REWRITE = `${split('schreib|strukturier|bau', 'um')}|${split('lager', 'aus')}`
+const KANA = '\\p{sc=Hiragana}\\p{sc=Katakana}ー'
+const CJK = `\\p{sc=Han}${KANA}`
 
 const LOOKUP_VERBS = re(
   `^(what is|where is|is there|does|list|show|what|where|when|who|which|find|` +
     `count|how many|status|read|print|display|tell me|summari[sz]e|name |give me|` +
     `do you have|check|grep|search|ls|cat|open|view|` +
     ru(['что такое', 'что', 'где', 'есть ли', 'покажи', 'выведи', 'сколько', 'кто', 'когда', 'какой', 'какая', 'какое', 'какие', 'найди', 'поищи', 'перечисли', 'прочитай', 'прочти', 'скажи', 'открой', 'проверь']) +
-    `)${B}`,
+    '|' +
+    de(['was ist', 'was sind', 'was macht', 'wo ist', 'wo sind', 'wo liegt', 'wo steht', 'wer ist', 'wann', 'welche*', 'wie viele', 'gibt es', 'zeig', 'zeige', 'liste', 'finde', 'suche', 'durchsuche', 'öffne', 'prüfe', 'überprüfe', 'sag mir', 'sage mir', 'gib mir', 'lies die', 'lies das', 'lies den', 'fass', 'fasse']) +
+    `)${B}` +
+    '|^(?:请|帮我|麻烦)?(?:显示|列出|查看|查找|找出|搜索|打开|阅读|读一下|检查|告诉我|总结|什么|哪里|哪个|哪些|谁|何时|有没有|是否|多少|打印|统计|给我看)' +
+    '|(?:在哪|是什么|有多少|有没有|有哪些|多少个)(?=[^。\\n]{0,12}[？?][ \\t]*$)' +
+    // Japanese puts the verb last.
+    '|はどこ|どこに|どこです|とは何|は何(?!度|回)|何です|いくつ|何個|何件|ありますか|は誰' +
+    '|(?:を表示|を一覧|を検索|を探し|を読ん|を開い|を確認|教え)[^。、\\n]{0,8}$',
   'iu',
 )
 const COMPLEX_VERBS = re(
   `${B}(refactor|redesign|migrate|integrate|implement|optimi[sz]e|rewrite|restructure|port|extract|consolidate|` +
     ru(['рефактор*', 'перепиш*', 'переработ*', 'перестро*', 'перепроектир*', 'реализ*', 'мигрир*', 'перенес*', 'перенос*', 'оптимиз*', 'интегрир*', 'консолидир*', 'вынес*', 'вынос*', 'извлеч*', 'переосмысл*']) +
-    `)${B}`,
+    '|' +
+    de(['refaktorier*', 'refaktoriere', 'refactore', 'implementier*', 'migrier*', 'optimier*', 'integrier*', 'extrahier*', 'konsolidier*', 'portier*', 'überarbeit*', 'umschreib*', 'umstrukturier*', 'restrukturier*', 'auslager*', 'umbau*', 'neu gestalt*', 'überdenk*']) +
+    `|${GERMAN_REWRITE}` +
+    `)${B}` +
+    '|重构|重写|重新设计|迁移|集成(?!测试)|整合|实现|优化|改写|重组|移植|提取|抽取|抽离' +
+    '|リファクタ|書き直|書き換え|再設計|移行|統合(?!テスト)|実装|最適化|再構築|再構成|移植|抽出|切り出',
   'iu',
 )
 // Breadth signals keep a short "complex" verb on Opus instead of Sonnet.
 const BREADTH_SIGNAL = re(
   `${B}(architect[${WORD}]*|whole|entire|subsystem|infrastructure|platform|multi[- ]?tenant|end[- ]to[- ]end|system[- ]wide|codebase|` +
     ru(['архитектур*', 'весь', 'вся', 'всю', 'всей', 'целиком', 'полностью', 'подсистем*', 'инфраструктур*', 'платформ*', 'мультитенант*', 'сквозн*', 'кодов* баз*', 'кодбейс*', 'по всему', 'во всем', 'во всём']) +
-    `)${B}`,
+    '|' +
+    de(['architektur*', 'ganze', 'ganzen', 'ganzes', 'ganzer', 'gesamt*', 'komplett*', 'vollständig*', 'teilsystem*', 'infrastruktur*', 'plattform*', 'mandantenfähig*', 'durchgängig*', 'ende-zu-ende', 'systemweit*', 'codebasis', 'überall']) +
+    `)${B}` +
+    '|架构|整个|全部代码|子系统|基础设施|平台|多租户|端到端|全系统|代码库|全局' +
+    '|アーキテクチャ|全体|サブシステム|インフラ|プラットフォーム|マルチテナント|エンドツーエンド|コードベース|丸ごと',
   'iu',
 )
 const DEEP_VERBS = re(
   `${B}(plan|architect|design|investigate|brainstorm|analy[sz]e|audit|profile|diagnose|root[- ]cause|` +
     ru(['спланир*', 'планир*', 'спроектир*', 'проектир*', 'исследуй*', 'исследов*', 'обдума*', 'продума*', 'проанализир*', 'анализир*', 'аудит*', 'профилир*', 'диагностир*', 'первопричин*', 'корневая причина', 'брейншторм*']) +
-    `)${B}`,
+    '|' +
+    de(['plane (?:die|das|den|eine|einen|ein)', 'planen', 'planung', 'entwirf', 'entwerf*', 'entwurf', 'untersuch*', 'analysier*', 'auditier*', 'profilier*', 'diagnostizier*', 'grundursache', 'ursachenanalyse', 'brainstorme', 'brainstormen']) +
+    `)${B}` +
+    // 重新设计 and 再設計 are a redesign (complex), 解析器 is a parser.
+    '|规划|计划(?!任务)|(?<!重新)设计|调查|研究|头脑风暴|分析|审计|性能剖析|诊断|根本原因|根因' +
+    '|計画|(?<!再)設計|調査|調べ|ブレインストーミング|ブレスト|解析(?!器|エラー|错误|失败|に失敗|失敗)|監査|プロファイリング|診断',
   'iu',
 )
+const CJK_LETTER = re(`[${CJK}]`, 'gu')
+const HAN_LETTER = re('\\p{sc=Han}', 'gu')
+const CJK_AND_PUNCTUATION = re(`[${CJK}\\u3000-\\u303f\\uff00-\\uffef]`, 'gu')
+const QUESTION_END = re('[?？]$')
 const OVERRIDE_PATTERN = re(`#model=(${Object.keys(MODEL_TIERS).join('|')})${B}`, 'iu')
 const FILE_PATH = re(
-  `(?<![:${WORD}])(?:~|\\.{0,2}/)[${WORD}./~-]+|${B}[${WORD}-]+\\.(?:py|ts|tsx|js|jsx|md|json|yaml|yml|sh|rs|go|java|cpp|c|h)${B}`,
+  `(?<![:${WORD}])(?:~|\\.{0,2}/)[${WORD}./~-]+|${B}[${WORD}-]+\\.(?:py|ts|tsx|js|jsx|md|json|yaml|yml|sh|rs|go|java|cpp|c|h)(?:${B}|(?=[${CJK}]))`,
   'gu',
 )
 const EFFORT_HEAVY_VERBS = re(
   `${B}(refactor|migrate|investigate|audit|architect|integrate|restructure|optimi[sz]e|across|consolidate|review|rewrite|redesign|implement|port|extract|build|` +
     ru(['рефактор*', 'мигрир*', 'исследов*', 'исследуй*', 'аудит*', 'интегрир*', 'перестро*', 'оптимиз*', 'по всем', 'по всему', 'во всех', 'консолидир*', 'ревью', 'проревью*', 'перепиш*', 'переработ*', 'перепроектир*', 'реализ*', 'перенес*', 'вынес*', 'постро*', 'разработ*']) +
-    `)${B}`,
+    '|' +
+    de(['refaktorier*', 'refaktoriere', 'refactore', 'migrier*', 'untersuch*', 'auditier*', 'integrier*', 'umstrukturier*', 'restrukturier*', 'optimier*', 'in allen (?:dateien|modulen|paketen|diensten)', 'über alle', 'konsolidier*', 'überarbeit*', 'umschreib*', 'neu gestalt*', 'implementier*', 'portier*', 'extrahier*', 'auslager*', 'baue', 'bauen', 'entwickl*']) +
+    `|${GERMAN_REWRITE}` +
+    `)${B}` +
+    '|重构|迁移|调查|研究|审计|集成(?!测试)|重组|优化|跨|整合|审查|评审|重写|改写|重新设计|实现|移植|提取|抽取|构建|开发' +
+    '|リファクタ|移行|調査|調べ|監査|統合(?!テスト)|再構成|再構築|最適化|横断|レビュー|書き直|書き換え|再設計|実装|移植|抽出|切り出|構築|開発',
   'iu',
 )
-const TEST_VERIFY = re(`${B}(test|tests|verify|verification|spec|specs|${ru(['тест*', 'проверк*', 'проверь*', 'верифиц*', 'спек*'])})${B}`, 'iu')
+const TEST_VERIFY = re(
+  `${B}(test|tests|verify|verification|spec|specs|${ru(['тест*', 'проверк*', 'проверь*', 'верифиц*', 'спек*'])}|${de(['teste', 'testen', 'verifizier*', 'überprüf*', 'spezifikation*'])})${B}` +
+    '|测试|验证|核实|规格|テスト|検証|仕様',
+  'iu',
+)
 const NUMBERED_ITEM = re(`${LINE}[${SPACE}]*\\p{Nd}+[.)][${SPACE}]+[^${SPACE}]`, 'gu')
 const BULLET_ITEM = re(`${LINE}[${SPACE}]*[-*•][${SPACE}]+[^${SPACE}]`, 'gu')
-const FOR_EACH = re(`${B}(for (each|all of|every|both)|для (каждого|каждой|каждое|каждых|обоих|обеих))${B}`, 'iu')
+const FOR_EACH = re(
+  `${B}(for (each|all of|every|both)|для (каждого|каждой|каждое|каждых|обоих|обеих)|für (jede|jeden|jedes|jeder|beide|beiden|alle von|alle der))${B}` +
+    '|每个|每一个|每项|对每|对于每|ごとに|それぞれ|各(?:パッケージ|ファイル|モジュール|テスト|サービス|項目)',
+  'iu',
+)
+// What joins the steps of a chain of verbs.
+const JOINER = re(' and | und |;|；|并|然后|そして|してから')
 const IMPERATIVE_VERB = re(
   `${B}(add|update|fix|create|write|refactor|remove|delete|rename|bump|implement|build|run|test|` +
     `document|review|check|move|generate|wire|replace|migrate|extract|install|configure|set up|` +
     ru(['добав*', 'обнов*', 'исправ*', 'созда*', 'напиш*', 'удал*', 'переимен*', 'реализ*', 'собер*', 'запуст*', 'протестир*', 'задокументир*', 'проверь*', 'перемест*', 'сгенерир*', 'замен*', 'мигрир*', 'вынес*', 'установ*', 'настро*', 'рефактор*']) +
-    `)${B}`,
+    '|' +
+    de(['füge', 'hinzufügen', 'aktualisier*', 'behebe', 'beheben', 'korrigier*', 'reparier*', 'erstell*', 'schreib', 'schreibe', 'schreiben', 'entferne*', 'lösch*', 'benenne', 'benennen', 'umbenenn*', 'implementier*', 'baue', 'bauen', 'starte', 'starten', 'führe', 'teste', 'testen', 'dokumentier*', 'überprüf*', 'prüfe', 'prüfen', 'verschieb*', 'generier*', 'erzeug*', 'ersetz*', 'migrier*', 'extrahier*', 'installier*', 'konfigurier*', 'richte', 'refaktorier*', 'refaktoriere']) +
+    `)${B}` +
+    // Words that are as often nouns (测试, テスト, 配置) are left out or taken in their verb form only.
+    '|添加|增加|新增|更新|修复|修改|创建|编写|删除|移除|重命名|升级|实现|运行|测试一下|审查|检查|移动|生成|接入|替换|迁移|提取|安装|重构' +
+    '|追加|修正|作成|書い|削除|実装|ビルドし|実行|テストし|文書化|レビューし|確認|移動|置き換え|移行|抽出|インストール|リファクタ',
   'giu',
 )
 // Harness events reach UserPromptSubmit like typed prompts but are not: a task
 // notification, a scheduled-task run, a system notice, maybe wrapped in <system-reminder>.
 const HARNESS_EVENT = re(`^[${SPACE}]*(?:<system-reminder>[${SPACE}]*)?(?:<task-notification|<scheduled-task|\\[SYSTEM NOTIFICATION)`)
 // A short opening acknowledgement or back-reference continues the work in flight.
-const FOLLOWUP = re(`^[${SPACE}]*(yes|ok|okay|continue|also|now|then|that|this|it|again|go|do it|proceed|fix that|same|${ru(['да', 'ок', 'окей', 'ладно', 'продолжай*', 'продолжи', 'также', 'ещё', 'еще', 'теперь', 'потом', 'тогда', 'это', 'снова', 'давай*', 'делай*', 'дальше', 'то же', 'так же'])})${B}`, 'iu')
+const FOLLOWUP = re(`^[${SPACE}]*(yes|ok|okay|continue|also|now|then|that|this|it|again|go|do it|proceed|fix that|same|${ru(['да', 'ок', 'окей', 'ладно', 'продолжай*', 'продолжи', 'также', 'ещё', 'еще', 'теперь', 'потом', 'тогда', 'это', 'снова', 'давай*', 'делай*', 'дальше', 'то же', 'так же'])}|${de(['ja(?=[,!\\s]|$)','weiter', 'mache? (?:das|es|weiter|mal)', 'auch', 'jetzt', 'dann', 'das (?:ist|geht|funktioniert|klappt|auch)', 'nochmal', 'noch einmal', 'los(?=[.!,]|$)', 'genauso', 'dasselbe'])})${B}` +
+  `|^[${SPACE}]*(?:是的|好的|好(?=了|啊|呀|吧|[，。！,!\\s]|$)|可以(?=的|了|，|。|$)|继续|还有|另外|现在|然后|(?:这|那)个?(?:不|也|还是|样)|再来|再次|开始吧|做吧|执行吧|同样|接着)` +
+  `|^[${SPACE}]*(?:はい|うん|続け|続き|それ(?!ぞれ)|これ(?:は|も|で|を)|あと|次は|今度|もう一度|もう一回|じゃあ|やって|進めて|同じ|また)`, 'iu')
 // Beyond the Python original, two cases where a cheaper worker would start cold and lose what it needs:
 // the prompt points back at earlier turns, or it carries a pasted failure (a stack trace, a compiler error). Both stay inline.
 const REFERS_BACK = re(
   `${B}(as before|like before|same as (before|earlier|above)|we (just )?(discussed|talked about|wrote|did|made)|you (just )?(wrote|did|made|said|showed)|` +
     `(that|those|the same) (function|file|class|method|test|change|bug|error|code|part)|mentioned (above|earlier)|previous(ly)?|earlier|above|` +
     ru(['как раньше', 'как в прошлый раз', 'как выше', 'выше', 'ранее', 'предыдущ*', 'мы обсуждали', 'обсуждали', 'только что', 'ты (только что )?(написал|сделал|показал|сказал)*', '(ту|тот|те|то|этот|эту|эти|эту) (функци*|файл*|класс*|метод*|тест*|правк*|баг*|ошибк*|код*|част*)']) +
-    `)${B}`,
+    '|' +
+    de(['wie vorher', 'wie zuvor', 'wie oben', 'wie besprochen', 'wie vorhin', 'weiter oben', 'oben genannt*', 'vorhin', 'zuvor', 'vorherig*', 'vorige*', 'besprochen', 'soeben', 'gerade eben', 'du (gerade )?(geschrieben|gemacht|gezeigt|gesagt) hast', '(dieselbe*|derselbe*|denselben|die gleiche*|jene*) (funktion|datei|klasse|methode|test|änderung|bug|fehler|code|teil)*']) +
+    `)${B}` +
+    '|像之前|像上次|和之前一样|之前(?:的|讨论|提到|说)|如上|上面|上次|刚才|刚刚|前面(?:提|说|讨)|先前|我们讨论|讨论过|提到的|你刚?(?:写|做|说|展示)的|(?:那个|那些|同一个)(?:函数|文件|类|方法|测试|改动|错误|代码|部分)' +
+    '|前と同じ|前回|上記|先ほど|さっき|以前の|前述|話した|議論した|(?:その|あの|同じ)(?:関数|ファイル|クラス|メソッド|テスト|変更|バグ|エラー|コード|部分)',
   'iu',
 )
 const PASTED_FAILURE = re(
@@ -101,12 +162,21 @@ const PASTED_FAILURE = re(
   'u',
 )
 const ULTRACODE = re(`${B}ultracode${B}`, 'iu')
+const NOSHIFT = re('#no(shift|route)', 'iu')
+const LABELS = 'haiku|sonnet|opus'
+const LABEL_WORD = re(`^#label=(${LABELS})$`, 'iu')
 
 const SPACE_RUN = re(`[${SPACE}]+`, 'u')
 const SPACE_EDGES = re(`^[${SPACE}]+|[${SPACE}]+$`, 'gu')
 
-// Python str.split() / strip() / len() semantics.
-export const words = text => text.split(SPACE_RUN).filter(Boolean).length
+// Python str.split() / strip() / len() semantics. Chinese and Japanese are written without spaces, so there characters
+// stand in for words: two Han characters or four kana make about one.
+export function words(text) {
+  const cjk = matchCount(CJK_LETTER, text)
+  const spaced = (cjk ? text.replace(CJK_AND_PUNCTUATION, ' ') : text).split(SPACE_RUN).filter(Boolean).length
+  const han = cjk ? matchCount(HAN_LETTER, text) : 0
+  return spaced + Math.ceil(han / 2 + (cjk - han) / 4)
+}
 export const pyStrip = text => text.replace(SPACE_EDGES, '')
 export const pyRstrip = text => text.replace(re(`[${SPACE}]+$`), '')
 const chars = text => [...text].length
@@ -164,6 +234,37 @@ export function modelTier(model) {
 export const isHarnessEvent = prompt => HARNESS_EVENT.test(prompt)
 export const isFollowup = prompt => words(prompt) <= FOLLOWUP_MAX_WORDS && FOLLOWUP.test(prompt)
 export const hasOverride = prompt => OVERRIDE_PATTERN.test(prompt)
+// Every model the prompt tags with #model=: a plan can name one per step.
+export const taggedModels = prompt => [...prompt.matchAll(re(OVERRIDE_PATTERN.source, 'giu'))].map(m => m[1].toLowerCase())
+export const skipsRouting = prompt => NOSHIFT.test(prompt)
+// Names the prompt a judge's verdict was given for (FNV-1a and the length): the module and the hook compute it alike.
+export function promptKey(prompt) {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < prompt.length; i++) hash = Math.imul(hash ^ prompt.charCodeAt(i), 0x01000193) >>> 0
+  return `${prompt.length}.${hash.toString(16)}`
+}
+// [the prompt without its #label= tag, the label or null]. The tag marks a prompt for the eval set and nothing else
+// may see it. It counts at the start, at the end or on a line of its own: a tag quoted inside a sentence is only text.
+export function splitLabel(prompt) {
+  if (!prompt.toLowerCase().includes('#label=')) return [prompt, null]
+  let label = null
+  const take = word => {
+    const tag = LABEL_WORD.exec(word)
+    if (tag) label = tag[1].toLowerCase()
+    return tag !== null
+  }
+  const lines = prompt.split('\n').filter(line => !take(line.trim()))
+  if (lines.length > 0) {
+    const first = lines[0].trimStart()
+    const opening = first.split(SPACE_RUN, 1)[0]
+    if (take(opening)) lines[0] = first.slice(opening.length).trimStart()
+    const end = lines.length - 1
+    const last = lines[end].trimEnd()
+    const closing = last.slice(Math.max(last.lastIndexOf(' '), last.lastIndexOf('\t')) + 1)
+    if (take(closing)) lines[end] = last.slice(0, last.length - closing.length).trimEnd()
+  }
+  return label === null ? [prompt, null] : [pyStrip(lines.join('\n')), label]
+}
 
 // A prompt that decomposes into independent subtasks: [is_fanout, subtask count hint (0 = unknown)].
 export function detectFanout(prompt) {
@@ -172,11 +273,15 @@ export function detectFanout(prompt) {
   const bullets = matchCount(BULLET_ITEM, prompt)
   if (bullets >= 3) return [true, bullets]
   if (FOR_EACH.test(prompt)) return [true, 0]
-  const conjunction = prompt.toLowerCase().includes(' and ') || prompt.includes(';')
-  const verbs = new Set([...prompt.matchAll(IMPERATIVE_VERB)].map(m => m[1].toLowerCase()))
+  const conjunction = JOINER.test(prompt.toLowerCase())
+  const verbs = new Set([...prompt.matchAll(IMPERATIVE_VERB)].map(m => m[0].toLowerCase()))
   if (conjunction && verbs.size >= 3) return [true, verbs.size]
   return [false, 0]
 }
+
+// Short lookups stay inline: a cold worker cannot answer a continuity question. The judge is not asked about them either.
+export const isShortLookup = prompt =>
+  words(prompt) <= 20 && chars(prompt) <= 140 && !prompt.includes('```') && prompt.split('\n').length <= 2 && LOOKUP_VERBS.test(prompt.toLowerCase())
 
 export function classifyHeuristic(prompt) {
   const lower = prompt.toLowerCase()
@@ -197,8 +302,7 @@ export function classifyHeuristic(prompt) {
     }
     return { tier: 'complex', model: 'sonnet', effort: 'medium', confidence: 0.82, source: 'heuristic', reasoning: 'light single-surface complex verb; Sonnet 5.5 (escalates if deep)' }
   }
-  // Short lookups stay inline: a cold worker cannot answer a continuity question.
-  if (wordCount <= 20 && length <= 140 && !hasCode && lines <= 2 && LOOKUP_VERBS.test(lower)) return null
+  if (isShortLookup(prompt)) return null
   if (wordCount >= 5 && wordCount <= 60 && !hasCode && lines <= 5) {
     return { tier: 'standard', model: 'sonnet', effort: 'medium', confidence: 0.75, source: 'heuristic', reasoning: 'moderate scope, no complex signals' }
   }
@@ -220,7 +324,7 @@ export function scoreEffort(prompt) {
   if (wordCount > 80) score += 1
   if (lines > 6) score += 1
   if (TEST_VERIFY.test(lower)) score += 1
-  if (wordCount < 10 && pyRstrip(prompt).endsWith('?')) score -= 1
+  if (wordCount < 10 && QUESTION_END.test(pyRstrip(prompt))) score -= 1
 
   if (score <= 0) return ['low', 0.95, `effort_score=${score} (clearly light)`]
   if (score === 1) return ['low', 0.85, `effort_score=${score} (light)`]
@@ -282,16 +386,17 @@ export function gate(prompt, deps) {
   if (!prompt) return [true, null]
   if (isHarnessEvent(prompt)) return [true, null]
   const lower = prompt.toLowerCase()
-  if (lower.includes('#noshift') || lower.includes('#noroute')) return [true, null]
+  if (skipsRouting(prompt)) return [true, null]
   if (ULTRACODE.test(lower) || lower.startsWith('/goal') || lower.includes('/goal-driven')) {
     return [true, { ts: deps.now(), prompt_sha: deps.sha(prompt), decision: { band: 'none', tier: 'optout', model: null, reason: 'ultracode/goal-driven turn — must stay on parent' }, outcome: 'silent' }]
   }
-  if (words(prompt) < 3 && !prompt.endsWith('?')) return [true, null]
+  // A few Chinese or Japanese characters are already a task ("删除缓存"), so four of them pass.
+  if (words(prompt) < 3 && matchCount(CJK_LETTER, prompt) < 4 && !QUESTION_END.test(prompt)) return [true, null]
   return [false, null]
 }
 
 // Everything after the gate. Returns the audit row and the text to inject (null = say nothing).
-// input: prompt (stripped), sessionId, turns, parent, ctxTokens, planMode, config, ctxWarnTokens, routeFloor.
+// input: prompt (stripped), sessionId, turns, parent, ctxTokens, planMode, config, ctxWarnTokens, routeFloor, verdict.
 // deps: now(), sha(text), id(), budgetGate(turns).
 export function decide(input, deps) {
   const { prompt, sessionId = null, turns = 0, parent, ctxTokens = 0, planMode = false, config = {} } = input
@@ -338,12 +443,19 @@ export function decide(input, deps) {
     }
   }
 
+  // The module's Haiku judge speaks only where the confidence is below the floor; a tag or a router.json setting of the
+  // user's stays. Everything below (downhill only, the guards, shadow mode) applies to its pick as to any other.
+  const floor = input.routeFloor ?? 0.6
+  if (JUDGE_PICKS.includes(input.verdict) && result.source !== 'override' && result.source !== 'project_config' && Number(result.confidence ?? 0) < floor && !isShortLookup(prompt)) {
+    result = { ...result, tier: 'judge', model: input.verdict, confidence: floor, source: 'judge', reasoning: `Haiku judge: ${input.verdict}` }
+  }
+
   // Fable costs twice Opus: manual dispatch only, a classifier pick is clamped to Opus.
   if (result.model === 'fable' && result.source !== 'override' && result.source !== 'project_config') result.model = 'opus'
 
   const model = result.model
   const [fanout, fanoutHint] = detectFanout(prompt)
-  let band = bandFor(Number(result.confidence ?? 0), input.routeFloor ?? 0.6)
+  let band = bandFor(Number(result.confidence ?? 0), floor)
   // default_model alone is no per-prompt signal: recorded, never injected.
   const pinnedDefault = result.tier === 'project_default'
   if (pinnedDefault) band = 'none'
@@ -414,7 +526,7 @@ export function scanTranscript(text) {
       continue
     }
     if (!isObject(rec) || !isObject(rec.message)) continue
-    if (pyOr(rec.type, rec.message.role) === 'assistant' && truthy(rec.message.model) && rec.message.model !== SYNTHETIC_MODEL) last = rec.message
+    if (pyOr(rec.type, rec.message.role) === 'assistant' && truthy(rec.message.model) && rec.message.model !== SYNTHETIC_MODEL) last = { ...rec.message, timestamp: rec.timestamp }
   }
   return last
 }
