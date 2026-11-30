@@ -1,0 +1,145 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "How a prompt is routed",
+    "output": "router.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "lanes": [
+    {
+      "id": "you",
+      "label": "Outside the hook"
+    },
+    {
+      "id": "router",
+      "label": "Router hook"
+    },
+    {
+      "id": "result",
+      "label": "Result"
+    }
+  ],
+  "mainPath": [
+    "prompt",
+    "gate",
+    "classify",
+    "cheaper",
+    "worker"
+  ],
+  "nodes": [
+    {
+      "id": "prompt",
+      "lane": "you",
+      "col": 0,
+      "type": "backend",
+      "label": "Your prompt",
+      "sublabel": "typed by you"
+    },
+    {
+      "id": "gate",
+      "lane": "router",
+      "col": 0,
+      "type": "backend",
+      "label": "Route it?",
+      "sublabel": "no opt-out, not short"
+    },
+    {
+      "id": "classify",
+      "lane": "router",
+      "col": 1,
+      "type": "backend",
+      "label": "Classify",
+      "sublabel": "tag, rule, heuristics"
+    },
+    {
+      "id": "judge",
+      "lane": "you",
+      "col": 2,
+      "type": "external",
+      "label": "Haiku judge",
+      "sublabel": "optional, off"
+    },
+    {
+      "id": "cheaper",
+      "lane": "router",
+      "col": 3,
+      "type": "backend",
+      "label": "Cheaper and safe?",
+      "sublabel": "or #model= names it"
+    },
+    {
+      "id": "stays",
+      "lane": "result",
+      "col": 1,
+      "type": "backend",
+      "label": "Stays on your model",
+      "sublabel": "nothing is ordered"
+    },
+    {
+      "id": "worker",
+      "lane": "result",
+      "col": 4,
+      "type": "backend",
+      "label": "Worker agent",
+      "sublabel": "Claude starts it"
+    }
+  ],
+  "edges": [
+    {
+      "from": "prompt",
+      "to": "gate",
+      "variant": "emphasis"
+    },
+    {
+      "from": "gate",
+      "to": "classify",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "from": "classify",
+      "to": "cheaper",
+      "variant": "emphasis"
+    },
+    {
+      "from": "classify",
+      "to": "judge",
+      "label": "unsure",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "from": "judge",
+      "to": "cheaper",
+      "label": "pick",
+      "variant": "dashed",
+      "role": "branch",
+      "toSide": "top",
+      "fromSide": "right"
+    },
+    {
+      "from": "gate",
+      "to": "stays",
+      "label": "no",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "from": "cheaper",
+      "to": "stays",
+      "label": "no",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "from": "cheaper",
+      "to": "worker",
+      "label": "yes",
+      "variant": "emphasis"
+    }
+  ]
+}

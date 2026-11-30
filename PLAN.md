@@ -569,7 +569,30 @@ The owner chose the variants for stages 27 to 29 on 30 November (notes beside ti
 **Is code needed?** No. Text only, plus the version 0.8.3 so installed copies get it.
 
 - [x] Option descriptions, both skills and the webhook fields match the code; all five checks pass
-- [ ] Commit, merge and update the installed copy
+- [x] Merged in PR 23; the installed copy is 0.8.3
+
+### 32. A shorter README with diagrams (M)
+
+**Problem.** The README has about 5,000 words, about 1,450 of them from the last, uncommitted edit. A newcomer cannot take it in.
+
+**Is code needed?** No product code. The README is rewritten and gets pictures.
+
+**Decisions** (chosen by the owner on 30 November).
+
+- A front page of about 1,200 words. The reference text moves to `docs/router.md`, `docs/board.md`, `docs/data.md` and `docs/band.md` (the band and Ponytail, added while writing so the front page stays short). Development notes move to `CONTRIBUTING.md`. No fact is dropped.
+- Three diagrams in the Silver theme, light and dark: how a prompt is routed; what the mod reads, writes and sends; what one plugin holds.
+- Archify runs outside the repository and its SVG is recoloured. Only the final SVG files and their JSON sources are added, under `docs/`.
+- The prose goes through the `humanizer` skill.
+
+**Testing.** `claude plugin validate .`; every link and anchor resolves; a list of facts is compared before and after; each picture is looked at in both themes, as an image.
+
+**Out of scope.** The Board screenshots, the demo video, any change to the mod.
+
+- [x] Archify exports a static SVG
+- [x] Three diagrams drafted and looked at in both themes
+- [x] The owner approves the diagrams
+- [x] README rewritten, reference pages written; facts, links, pictures, validate, tests and router checks pass
+- [x] The owner asked to merge; the caption under the video was removed at their request
 
 ## Decisions
 

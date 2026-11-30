@@ -16,7 +16,7 @@ Thanks for looking at Unified Band. Small fixes and focused changes are welcome.
 
 ## Checks
 
-The same checks run in CI (`.github/workflows/ci.yml`). Run them from the repository root:
+The same checks run in CI (`.github/workflows/ci.yml`) on every pull request and every push to `master`. Run them from the repository root:
 
 ```
 claude plugin validate .
@@ -27,7 +27,8 @@ node scripts/smoke-board.mjs out.html
 ```
 
 - The tests need the Claude Code CLI (the mod's tests import `claude-code/testing`). CI uses version 2.1.302.
-- The smoke script needs Node 22.15 or later. It builds the Board page from your ledger, or from synthetic sessions when you have none, and runs its script against a stand-in DOM. Set `REAL=1` to use your real journal as well.
+- The smoke script needs Node 22.15 or later, and the repair check 22.18 or later. The smoke script builds the Board page from your ledger plus a synthetic journal, or from synthetic sessions when you have no ledger, and runs its script against a stand-in DOM. Set `REAL=1` to use your real journal as well. The page it writes can hold your real project names, so do not commit it.
+- Type-checking with `tsc` was not run.
 - A change to the Board page should be looked at in a browser too. Serve `out.html` over `http://localhost`, since `file://` pages do not open in some setups.
 
 ## Notes on the code
@@ -37,6 +38,11 @@ node scripts/smoke-board.mjs out.html
 - `tests/router-fixture.ts` is generated from the original Python router: after a change to the classifier or to `scripts/router-corpus.mjs`, run `node scripts/router-differential.mjs <original plugin folder>` (needs `python`), and add `--hooks` to compare the hook scripts end to end. Never edit the fixture by hand.
 - The Board page is one generated HTML file. Its script lives in strings inside the TypeScript files, so avoid backticks, `${` and backslashes inside those strings.
 - Never write a file by reading it, changing the text and writing it back without checking that the read worked: a failed read must not turn into an overwrite.
+
+## Pictures
+
+- The Board screenshots, the animated picture (`docs/demo.webp`) and the video come from invented data, so no real project names appear in them. `DEMO=1 node scripts/smoke-board.mjs out.html` builds that demo page. The pictures were taken from it with headless Chrome and the video was made with [Remotion](https://www.remotion.dev). The two pictures of the band are screenshots from Claude Desktop, also with invented figures. This tooling is not part of the repository.
+- The three diagrams are drawn with [Archify](https://github.com/tt-a1i/archify) from the JSON files in `docs/diagrams`. The SVG files in `docs/images` are its exports, recoloured to the project's silver theme and trimmed at the top and bottom. The recolour script is not part of the repository.
 
 ## Licence
 
