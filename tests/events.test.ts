@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { NEGATIVE, RESULT, baseName, logEvent, noteLiveModel, routerRows } from '../hooks/band/events'
+import { NEGATIVE, RESULT, baseName, logEvent, noteLiveModel, routerRows, tallyTool } from '../hooks/band/events'
+import type { ToolTally } from '../hooks/band/events'
 
 test('logEvent appends one JSON line per call to the file of the session and day', async () => {
   const files = new Map<string, string>()
@@ -77,4 +78,13 @@ test('baseName takes the folder name from either kind of path', () => {
 test('a short follow-up picks no model, so it counts as kept on the session model', () => {
   const row = { ts: '2026-11-19T10:00:00+00:00', session_id: 's', decision: { parent: 'sonnet', model: null, tier: 'followup' }, outcome: 'silent' }
   expect(routerRows([row]).audit.map(r => [r.parent, r.model])).toEqual([['sonnet', 'sonnet']])
+})
+
+test('tallyTool counts calls, errors and refusals per tool, and a refusal is not also an error', () => {
+  const tally: ToolTally = {}
+  tallyTool(tally, 'Bash', {})
+  tallyTool(tally, 'Bash', { isError: true })
+  tallyTool(tally, 'Bash', { deny: 'no', isError: true })
+  tallyTool(tally, 'Edit', {})
+  expect(tally).toEqual({ Bash: { n: 3, err: 1, deny: 1 }, Edit: { n: 1, err: 0, deny: 0 } })
 })

@@ -223,7 +223,8 @@ const hookWorld = (on: any, answer: (e: any) => object = () => ({ result: {} }))
   on('fs.read', (_: unknown, e: { path: string }) => ({ value: files.get(e.path) ?? '' }))
   on('fs.write', (_: unknown, e: { path: string; text: string }) => (files.set(e.path, e.text), { value: undefined }))
   on('tool.call', (_: unknown, e: unknown) => answer(e))
-  return () => [...files.values()].join('').split('\n').filter(l => l !== '').map(l => JSON.parse(l)).filter(l => l.t === 'run').map(l => [l.source, l.findings, l.high, l.agent])
+  const lines = () => [...files.values()].join('').split('\n').filter(l => l !== '').map(l => JSON.parse(l))
+  return Object.assign(() => lines().filter(l => l.t === 'run').map(l => [l.source, l.findings, l.high, l.agent]), { lines })
 }
 
 test('through the hooks: an agent that ran counts, a refused or unknown one does not', async ($, on) => {
@@ -279,6 +280,32 @@ test('through the hooks: a code-review Claude starts keeps the findings its fork
   await $.tool.call({ tool: 'Skill', skill: 'code-review' } as never)
   await $.turn.complete({ durationMs: 1, text: '', answer: '', reason: 'answer' } as never)
   expect(runs()).toEqual([['code-review', 1, 1, undefined]])
+})
+
+test('through the hooks: the turn line carries the tool counts and the skills the turn started, and the next turn starts clean', async ($, on) => {
+  const runs = hookWorld(on, e => (e.tool === 'Bash' ? { result: {}, isError: true } : e.tool === 'Edit' ? { deny: 'no' } : { result: {} }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { percent: 1 }, rateLimits: [] } }))
+  on('session.turns', () => ({ value: 1 }))
+  on('session.repo', () => ({ value: null }))
+  on('session.cwd', () => ({ value: '/p' }))
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '' } }))
+  on('fs.list', () => ({ value: [] }))
+  on('turn.complete', (_, e) => ({ text: e.text }) as never)
+  on('skill.prompt', (_, e) => e as never)
+  await $.tool.call({ tool: 'Bash', command: 'secret command' } as never)
+  await $.tool.call({ tool: 'Edit', file_path: '/p/secret.ts', old_string: 'a', new_string: 'b' } as never)
+  await $.tool.call({ tool: 'Skill', skill: 'weekly-review' } as never)
+  // A subagent's calls are its own business.
+  await $.tool.call({ tool: 'Bash', command: 'x', agentId: 'sub' } as never)
+  await $.turn.complete({ durationMs: 1, text: '', answer: '', reason: 'answer' } as never)
+  await $.turn.complete({ durationMs: 1, text: '', answer: '', reason: 'answer' } as never)
+
+  const turns = runs.lines().filter(l => l.t === 'turn')
+  expect(turns[0].tools).toEqual({ Bash: { n: 1, err: 1, deny: 0 }, Edit: { n: 1, err: 0, deny: 1 }, Skill: { n: 1, err: 0, deny: 0 } })
+  expect(turns[0].skills).toEqual(['weekly-review'])
+  expect(turns[1].tools).toBeUndefined()
+  // Counts only: no command and no path reaches the journal.
+  expect(JSON.stringify(turns)).not.toContain('secret')
 })
 
 test('a message from another agent is no prompt of the person', async () => {

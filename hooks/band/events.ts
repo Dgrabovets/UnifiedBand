@@ -158,3 +158,14 @@ async function boardNotes($: EngineInterface, dir: string): Promise<Record<strin
   if (read === null || typeof read !== 'object' || Array.isArray(read)) return {}
   return Object.fromEntries(Object.entries(read).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
 }
+
+// What one turn did with each tool: calls, errors and refusals. Counts only, never a command, a path or a prompt.
+export type ToolTally = { [tool: string]: { n: number; err: number; deny: number } }
+
+// The tool name is cut so an odd MCP name cannot grow a journal line.
+export function tallyTool(tally: ToolTally, tool: string, ran: { deny?: unknown; isError?: boolean }) {
+  const row = (tally[tool.slice(0, 60)] ??= { n: 0, err: 0, deny: 0 })
+  row.n += 1
+  if (ran.deny !== undefined) row.deny += 1
+  else if (ran.isError) row.err += 1
+}
