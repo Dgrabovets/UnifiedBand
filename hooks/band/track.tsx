@@ -6,7 +6,7 @@ import type { Band } from '../../types'
 import { isHarnessEvent } from '../router-core.mjs'
 import { boardExtra, noteLiveModel } from './events'
 import { judgePrompt } from './judge'
-import { afterAgent, afterPrompt, afterTurn, aroundOwnReview, aroundReview, countEdit, noteReport, noteReview, refresh, startTicking, stopTicking, syncLimits } from './live'
+import { afterAgent, afterPrompt, afterTurn, aroundOwnReview, aroundReview, countEdit, noteReport, noteReview, noteTool, refresh, startTicking, stopTicking, syncLimits } from './live'
 import {
   GREP_DEFS,
   NO_TOKENS,
@@ -253,7 +253,13 @@ export const track: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  on('tool.call', async ($, e, next) => {
+  on('tool.call', async ($, e, passOn) => {
+    // Every call below goes through here, so each is counted once, whatever its outcome (a call that never reaches it is not counted).
+    const next = async (call: typeof e) => {
+      const ran = await passOn(call)
+      if (call.agentId === undefined) noteTool(call.tool, ran, call.tool === 'Skill' ? String(call.skill ?? '') : undefined)
+      return ran
+    }
     // Reviews Claude starts itself, review agents, and the findings /code-review reports: only calls that ran count.
     if (e.tool === 'Skill' || e.tool === 'ReportFindings' || e.tool === 'Agent') {
       const started = await $.clock.now()

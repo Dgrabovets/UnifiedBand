@@ -3,7 +3,8 @@ import type { EngineInterface, Timer, TurnCompleteInput } from 'claude-code'
 
 import type { Band, Live } from '../../types'
 import { isHarnessEvent } from '../router-core.mjs'
-import { NEGATIVE, RESULT, baseName, logEvent, routerLogPath } from './events'
+import { NEGATIVE, RESULT, baseName, logEvent, routerLogPath, tallyTool } from './events'
+import type { ToolTally } from './events'
 import { mergeLimits, newestLimits } from './limits'
 
 type Options = { readonly [field: string]: unknown }
@@ -128,6 +129,9 @@ let typed_review: { reported?: Report } | undefined
 // A code-review Claude starts through its skill runs in a forked agent as well, inside a turn of this session.
 let ownFork = false
 let edits = 0
+// The turn's tool counts and the skills it started, for the journal's turn line.
+let tools: ToolTally = {}
+let skills: string[] = []
 
 type Report = { findings: number; high?: number }
 
@@ -188,6 +192,12 @@ export const countEdit = () => {
   edits += 1
 }
 
+// Called by the tool hook for every call of the main session, whatever the outcome.
+export function noteTool(tool: string, ran: { deny?: unknown; isError?: boolean }, skill?: string) {
+  tallyTool(tools, tool, ran)
+  if (skill && ran.deny === undefined && !ran.isError && !skills.includes(skill.slice(0, 80))) skills.push(skill.slice(0, 80))
+}
+
 async function where($: EngineInterface) {
   const l = await read($, live)
   return { session: await $.session.id(), project: baseName(l.root), root: l.root, ts: await $.clock.now() }
@@ -246,6 +256,8 @@ export async function afterTurn($: EngineInterface, e: TurnCompleteInput, option
     created: b.created.length,
     callers: b.openCallers.length,
     edits,
+    tools: Object.keys(tools).length > 0 ? tools : undefined,
+    skills: skills.length > 0 ? skills : undefined,
     plan: l.tasks ?? undefined,
     router: l.router?.last,
   })
@@ -265,6 +277,8 @@ export async function afterTurn($: EngineInterface, e: TurnCompleteInput, option
   pendingRun = undefined
   reported = undefined
   edits = 0
+  tools = {}
+  skills = []
 }
 
 export async function afterCompact($: EngineInterface) {

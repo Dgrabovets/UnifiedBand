@@ -17,7 +17,7 @@ The Board's own data is under `~/.config/ponytail/band` (`$XDG_CONFIG_HOME/ponyt
 | Labelled prompts | `~/.claude/cache/router/labels.jsonl`: the text and label of each `#label=` prompt, kept until you delete the file. It is the only prompt text the router keeps. |
 | Limit readings | `limits-<session>.json`, one small file per session with its last usage-limit figures and their time. Files older than eight days are removed when a session starts. |
 
-The journal never stores prompt text, only counts and flags. Its history starts the day it is first written.
+The journal never stores prompt text, only counts and flags. A turn line also holds `tools` (calls, errors and refusals for each tool the main session used) and `skills` (the skills it started): names and counts, never a command or a path. Its history starts the day it is first written.
 
 In the ledger and in the Board's CSV export, a text cell that starts with `=`, `+`, `-` or `@` gets a leading apostrophe, so a spreadsheet does not run it as a formula. Rows an earlier version wrote without a model get it from the session's transcript: a hook does this in the background when a session starts. A session whose transcript is gone stays without a model, and the Board shows it as **Not recorded**.
 
